@@ -11,7 +11,7 @@ const WORD = /[\p{L}\p{M}\p{N}_]/u;
 export function initFormatPainter({ editor, button, onApplied, notify }) {
   let format = null;
   let keepPainting = false;
-  let pressedInEditor = false;
+  let pressed = null; // { mf } while the pointer is down in the editor, mf being the formula hit
 
   function stop() {
     format = null;
@@ -38,14 +38,18 @@ export function initFormatPainter({ editor, button, onApplied, notify }) {
   });
 
   // Pointer events: MathLive cancels them, so no mouse events come out of a formula
-  editor.el.addEventListener('pointerdown', (ev) => { pressedInEditor = ev.button === 0; }, { capture: true });
-  document.addEventListener('pointercancel', () => { pressedInEditor = false; });
+  editor.el.addEventListener('pointerdown', (ev) => {
+    const mathNode = ev.target.closest('.math-node');
+    pressed = ev.button === 0 ? { mf: mathNode?.querySelector('math-field') || null } : null;
+  }, { capture: true });
+  document.addEventListener('pointercancel', () => { pressed = null; });
   document.addEventListener('pointerup', () => {
-    if (!format || !pressedInEditor) return;
-    pressedInEditor = false;
+    if (!format || !pressed) return;
+    const { mf } = pressed;
+    pressed = null;
     // The browser and MathLive settle the selection after this event
     setTimeout(() => {
-      if (!format || !applyFormat(editor, format)) return;
+      if (!format || !applyFormat(editor, format, mf)) return;
       if (!keepPainting) stop();
       onApplied?.();
     });
@@ -105,9 +109,12 @@ function readFormat(editor) {
   return format;
 }
 
-/** Returns false when the click hit nothing that can be formatted */
-function applyFormat(editor, format) {
-  const mf = editor.activeMathField;
+/**
+ * Apply to `mf`, or to the text selection without one (a formula takes focus later than the click,
+ * so what is active now may still be the previous place). Returns false when the click hit nothing
+ * that can be formatted.
+ */
+function applyFormat(editor, format, mf) {
   const range = mf ? null : textSelection(editor);
   if (mf ? !mf.lastOffset : !range || (range.collapsed && !selectWord(range))) return false;
 

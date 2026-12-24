@@ -412,6 +412,15 @@ function saveUndoStep(mf) {
   mf._mathfield?.snapshot?.();
 }
 
+// Over an existing color, MathLive shows a new '#rrggbb' but keeps the old one in the LaTeX, so
+// that one is removed first
+function setMathColors(mf, style) {
+  if (!mf.selectionIsCollapsed) {
+    mf.applyStyle(Object.fromEntries(Object.keys(style).map((key) => [key, 'none'])), { operation: 'set' });
+  }
+  mf.applyStyle(style, { operation: 'set' });
+}
+
 export function hasMathColor(mf) {
   return /\\(textcolor|colorbox|color)(?![A-Za-z])/.test(mf?.value || '');
 }
@@ -471,9 +480,8 @@ export function applyMathFormat(mf, format, whole = false) {
     variantStyle: format.variant ?? (format.bold ? 'bold' : ''),
     fontSeries: format.bold ? 'b' : 'auto',
     fontShape: format.italic ? 'it' : 'auto',
-    color: format.color || 'none',
-    backgroundColor: format.backgroundColor || 'none',
   }, { operation: 'set' });
+  setMathColors(mf, { color: format.color || 'none', backgroundColor: format.backgroundColor || 'none' });
   try { mf.selection = selection; } catch { /* the formula got shorter */ }
   saveUndoStep(mf);
 }
@@ -519,9 +527,9 @@ export function applyMathStyle(mf, type, value = null) {
       mf.applyStyle({ variantStyle: 'up', fontShape: 'n' }, { operation: 'set' });
     }
   } else if (type === 'color') {
-    mf.applyStyle({ color: value || 'none' }, { operation: 'set' });
+    setMathColors(mf, { color: value || 'none' });
   } else if (type === 'backgroundColor') {
-    mf.applyStyle({ backgroundColor: value || 'none' }, { operation: 'set' });
+    setMathColors(mf, { backgroundColor: value || 'none' });
   }
   if (mf.value !== before) saveUndoStep(mf);
 }
