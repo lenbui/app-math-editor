@@ -4,7 +4,8 @@
  * seamless cursor transitions, Markdown shortcuts, and Smart LaTeX Paste.
  */
 
-import { createMathNode, insertLatexIntoField } from './math-engine.js?v=8';
+import { createMathNode, insertLatexIntoField } from './math-engine.js?v=11';
+import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=11';
 
 const ZWSP = '\u200B';
 
@@ -230,17 +231,41 @@ export class MathDocumentEditor {
       }
     });
 
-    // Smart Paste: parse $...$ / $$...$$ / \(...\) / \[...\] into live math-fields
+    // Paste: our own prose + formulas, or text holding $...$ / $$...$$ / \(...\) / \[...\]
     this.el.addEventListener('paste', (ev) => {
-      if (ev.target.closest?.('.math-node')) return;
-      const text = ev.clipboardData?.getData('text/plain');
-      if (!text) return;
+      if (ev.target.closest?.('.math-node') || !ev.clipboardData) return;
+      const blocks = blocksFromClipboard(ev.clipboardData);
+      if (!blocks?.length) return;
+      ev.preventDefault();
+      this._insertBlocks(blocks);
+    });
 
-      const hasMath = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^$\n]+?\$|\\\([^\n]+?\\\))/.test(text);
-      if (hasMath) {
+    // Copy / cut of a selection holding formulas (the browser would drop their content)
+    const copySelection = (ev) => {
+      if (ev.target.closest?.('.math-node') || !ev.clipboardData) return false;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+      const payload = rangeToClipboard(sel.getRangeAt(0), this.el);
+      if (!payload) return false;
+      ev.clipboardData.setData('text/html', payload.html);
+      ev.clipboardData.setData('text/plain', payload.text);
+      ev.preventDefault();
+      return true;
+    };
+    this.el.addEventListener('copy', copySelection);
+    this.el.addEventListener('cut', (ev) => {
+      if (!copySelection(ev)) return;
+      this.recordSnapshot(true);
+      document.execCommand('delete');
+      this.recordSnapshot(true);
+      this.options.onChange?.();
+    });
+
+    // Native drag & drop clones <math-field>s without their value, so it would erase formulas
+    this.el.addEventListener('dragstart', (ev) => {
+      const sel = window.getSelection();
+      if (sel?.rangeCount && sel.getRangeAt(0).cloneContents().querySelector('.math-node')) {
         ev.preventDefault();
-        this._insertSmartLatexText(text);
-        this.options.onChange?.();
       }
     });
   }
@@ -527,30 +552,102 @@ export class MathDocumentEditor {
     });
   }
 
-  _insertSmartLatexText(rawText) {
-    const tokenRegex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^$\n]+?\$|\\\([^\n]+?\\\))/g;
-    const parts = rawText.split(tokenRegex).filter((p) => p !== '');
+  /** Replace `.math-node[data-latex]` placeholders with live <math-field>s */
+  _hydrate(placeholders) {
+    for (const node of Array.from(placeholders)) {
+      const latex = node.dataset.latex || node.textContent.trim();
+      const mode = node.dataset.mode || (node.classList.contains('math-node-block') ? 'block' : 'inline');
+      const { wrapper } = createMathNode(latex, mode, this._mathCallbacks());
+      node.replaceWith(wrapper);
+    }
+  }
+
+  /** Insert pasted blocks at the caret, splitting the current paragraph when there are several */
+  _insertBlocks(blocks) {
+    this.recordSnapshot(true);
     const range = this._restoreOrCreateRange();
     range.deleteContents();
 
-    const frag = document.createDocumentFragment();
-    for (const part of parts) {
-      if ((part.startsWith('$$') && part.endsWith('$$')) || (part.startsWith('\\[') && part.endsWith('\\]'))) {
-        const latex = part.slice(2, -2).trim();
-        const { wrapper } = createMathNode(latex, 'block', this._mathCallbacks());
-        frag.appendChild(wrapper);
-      } else if ((part.startsWith('$') && part.endsWith('$')) || (part.startsWith('\\(') && part.endsWith('\\)'))) {
-        const latex = part.slice(1, -1).trim();
-        frag.appendChild(document.createTextNode(ZWSP));
-        const { wrapper } = createMathNode(latex, 'inline', this._mathCallbacks());
-        frag.appendChild(wrapper);
-        frag.appendChild(document.createTextNode(ZWSP));
-      } else {
-        frag.appendChild(document.createTextNode(part));
+    const placeholders = blocks.flatMap((b) => (
+      b.classList.contains('math-node') ? [b] : Array.from(b.querySelectorAll('.math-node'))
+    ));
+    for (const node of placeholders) {
+      if (node.dataset.mode !== 'block') {
+        node.before(document.createTextNode(ZWSP));
+        node.after(document.createTextNode(ZWSP));
       }
     }
-    range.insertNode(frag);
-    range.collapse(false);
+
+    const caret = document.createTextNode(ZWSP); // marks where the caret goes after pasting
+    let top = range.startContainer;
+    while (top !== this.el && top.parentNode !== this.el) top = top.parentNode;
+    const isParagraph = /^(P|DIV|H[1-3])$/.test(top.tagName || '') && top !== this.el;
+
+    if (blocks.length === 1 && blocks[0].tagName === 'P') {
+      const frag = document.createDocumentFragment();
+      frag.append(...blocks[0].childNodes, caret);
+      range.insertNode(frag);
+    } else if (isParagraph) {
+      const rest = document.createRange();
+      rest.setStart(range.startContainer, range.startOffset);
+      rest.setEnd(top, top.childNodes.length);
+      const tail = top.cloneNode(false);
+      tail.append(rest.extractContents());
+
+      const queue = [...blocks];
+      if (queue[0].tagName === 'P') top.append(...queue.shift().childNodes);
+      const lastBlock = queue[queue.length - 1];
+      if (lastBlock?.tagName === 'P') {
+        queue.pop();
+        tail.prepend(...lastBlock.childNodes, caret);
+      } else {
+        tail.prepend(caret);
+      }
+      top.after(...queue, tail);
+      if (!top.textContent.replace(/\u200B/g, '').trim() && !top.querySelector('.math-node')) top.remove();
+    } else {
+      // Inside a list item (or straight in the editor root): keep lines apart with <br>
+      const frag = document.createDocumentFragment();
+      blocks.forEach((block, i) => {
+        if (top === this.el) {
+          frag.append(block);
+        } else if (block.tagName === 'P' || /^H[1-3]$/.test(block.tagName)) {
+          if (i > 0 && blocks[i - 1].tagName === 'P') frag.append(document.createElement('br'));
+          frag.append(...block.childNodes);
+        } else {
+          frag.append(block);
+        }
+      });
+      if (top === this.el) {
+        const p = document.createElement('p');
+        p.append(caret);
+        frag.append(p);
+      } else {
+        frag.append(caret);
+      }
+      range.insertNode(frag);
+    }
+
+    this._hydrate(placeholders);
+
+    const sel = window.getSelection();
+    const after = document.createRange();
+    after.setStart(caret, caret.length);
+    sel.removeAllRanges();
+    sel.addRange(after);
+    this.recordSnapshot(true);
+    this.options.onChange?.();
+  }
+
+  /** Give focus back to the prose, at the place the caret was last seen */
+  restoreCaret() {
+    const saved = this.savedRange?.cloneRange();
+    this.el.focus();
+    if (saved && this.el.contains(saved.commonAncestorContainer)) {
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(saved);
+    }
   }
 
   /**
@@ -563,7 +660,8 @@ export class MathDocumentEditor {
 
     cloneNodes.forEach((cNode, idx) => {
       const liveMf = liveNodes[idx]?.querySelector('math-field');
-      const latex = liveMf ? liveMf.value : (cNode.dataset.latex || '');
+      // A <math-field> that is not upgraded yet has no value: keep the LaTeX we already know
+      const latex = typeof liveMf?.value === 'string' ? liveMf.value : (cNode.dataset.latex || '');
       cNode.classList.remove('is-focused');
       cNode.dataset.latex = latex;
       cNode.innerHTML = '';
@@ -582,13 +680,7 @@ export class MathDocumentEditor {
 
     this.el.innerHTML = html || '<p><br></p>';
 
-    const placeholders = Array.from(this.el.querySelectorAll('.math-node'));
-    for (const node of placeholders) {
-      const latex = node.dataset.latex || node.textContent.trim();
-      const mode = node.dataset.mode || (node.classList.contains('math-node-block') ? 'block' : 'inline');
-      const { wrapper } = createMathNode(latex, mode, this._mathCallbacks());
-      node.replaceWith(wrapper);
-    }
+    this._hydrate(this.el.querySelectorAll('.math-node'));
 
     if (!preserveHistory) {
       clearTimeout(this._historyTimer);

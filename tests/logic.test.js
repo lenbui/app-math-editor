@@ -1,0 +1,147 @@
+// Run: node --test "tests/*.test.js"
+import { beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { MATH_COMMANDS, searchCommands } from '../js/commands.js';
+import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from '../js/latex-normalize.js';
+import { DocumentStore } from '../js/storage.js';
+
+/* ---------- Suggestion ranking ---------- */
+
+test('typing a command name exactly always picks that command', () => {
+  for (const item of MATH_COMMANDS) {
+    assert.equal(searchCommands(item.cmd)[0], item, item.cmd);
+    assert.equal(searchCommands(`\\${item.cmd}`)[0], item, item.cmd);
+  }
+});
+
+test('names that used to pick something else', () => {
+  const pick = (q) => searchCommands(q)[0]?.latex;
+  assert.equal(pick('le'), '\\le');
+  assert.equal(pick('in'), '\\in');
+  assert.equal(pick('Delta'), '\\Delta');
+  assert.equal(pick('psi'), '\\psi');
+  assert.equal(pick('chi'), '\\chi');
+});
+
+test('Vietnamese keywords and prefixes still work', () => {
+  assert.equal(searchCommands('he')[0].cmd, 'cases');
+  assert.equal(searchCommands('ma tran')[0].cmd, 'mat2');
+  assert.equal(searchCommands('phân số')[0].cmd, 'frac');
+  assert.equal(searchCommands('alig')[0].cmd, 'align');
+  assert.equal(searchCommands('').length, 14);
+  assert.equal(searchCommands('khongcolenhnay').length, 0);
+});
+
+/* ---------- Portable LaTeX ---------- */
+
+test('MathLive-only commands become standard LaTeX', () => {
+  assert.equal(toPortableLatex('f\\left(x\\right)\\differentialD x'), 'f\\left(x\\right)\\mathrm{d}x');
+  assert.equal(toPortableLatex('\\exponentialE^{\\imaginaryI\\pi}'), '\\mathrm{e}^{\\mathrm{i}\\pi}');
+  assert.equal(toPortableLatex('x^\\imaginaryI'), 'x^{\\mathrm{i}}');
+  assert.equal(toPortableLatex('f^{\\doubleprime}(x)'), 'f^{\\prime\\prime}(x)');
+});
+
+test('placeholders are unwrapped, nested ones included', () => {
+  assert.equal(toPortableLatex('\\frac{a}{\\placeholder{}}'), '\\frac{a}{{}}');
+  assert.equal(toPortableLatex('\\placeholder[id][x]{a+\\placeholder{b}}'), '{a+{b}}');
+  assert.ok(hasEmptySlot('\\sqrt{\\placeholder{}}'));
+  assert.ok(!hasEmptySlot('\\placeholder{x}'));
+});
+
+test('ordinary LaTeX is untouched, delimiters follow the mode', () => {
+  const tex = '\\begin{cases} x + 2y = 5 \\\\ 3x - y = 1 \\end{cases}';
+  assert.equal(toPortableLatex(tex), tex);
+  assert.equal(toDelimitedLatex('x^2', 'inline'), '$x^2$');
+  assert.equal(toDelimitedLatex('x^2', 'block'), '$$x^2$$');
+  assert.equal(toPortableLatex(undefined), '');
+});
+
+/* ---------- Storage ---------- */
+
+const KEY = 'mathpad_docs_v1';
+let data;
+let quota;
+
+beforeEach(() => {
+  data = new Map();
+  quota = Infinity;
+  globalThis.localStorage = {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => {
+      if (String(v).length > quota) throw new Error('QuotaExceededError');
+      data.set(k, String(v));
+    },
+  };
+});
+
+const stored = () => JSON.parse(data.get(KEY));
+const titles = () => stored().map((d) => d.title);
+
+test('two tabs do not overwrite each other', () => {
+  const a = new DocumentStore();
+  const b = new DocumentStore();
+  a.create('A', '<p>a</p>');
+  b.create('B', '<p>b</p>');
+  a.updateActive({ title: 'A2', content: '<p>a2</p>' });
+  assert.deepEqual(titles().sort(), ['A2', 'B', 'Hướng dẫn nhanh MathPad']);
+});
+
+test('the same document edited in two tabs keeps both versions', async () => {
+  const a = new DocumentStore();
+  a.create('Chung', '<p>0</p>');
+  const b = new DocumentStore();
+  await new Promise((r) => setTimeout(r, 5));
+  a.updateActive({ title: 'Chung', content: '<p>từ A</p>' });
+  const result = b.updateActive({ title: 'Chung', content: '<p>từ B</p>' });
+  assert.equal(result.conflict, true);
+  const contents = stored().map((d) => d.content);
+  assert.ok(contents.includes('<p>từ A</p>') && contents.includes('<p>từ B</p>'));
+  assert.equal(b.updateActive({ title: 'x', content: '<p>tiếp</p>' }).conflict, false);
+});
+
+test('refresh tells whether the active document changed elsewhere', async () => {
+  const a = new DocumentStore();
+  const b = new DocumentStore();
+  a.create('Khác', '<p></p>');
+  assert.equal(b.refresh(), false);
+  assert.ok(b.docs.some((d) => d.title === 'Khác'));
+  a.setActive(b.activeId);
+  await new Promise((r) => setTimeout(r, 5));
+  a.updateActive({ title: 'đổi', content: '<p>đổi</p>' });
+  assert.equal(b.refresh(), true);
+});
+
+test('unreadable data is set aside, not destroyed', () => {
+  data.set(KEY, '[{"id":"x","content":"quý gi');
+  const store = new DocumentStore();
+  assert.equal(data.get(store.corruptBackupKey), '[{"id":"x","content":"quý gi');
+  assert.deepEqual(titles(), ['Hướng dẫn nhanh MathPad']);
+});
+
+test('unreadable data that cannot be set aside is never overwritten', () => {
+  data.set(KEY, 'hỏng'.repeat(50));
+  quota = 100;
+  const store = new DocumentStore();
+  quota = Infinity;
+  assert.throws(() => store.create('Mới'), /xuất tài liệu/);
+  assert.equal(data.get(KEY), 'hỏng'.repeat(50));
+});
+
+test('a full storage throws and leaves everything as it was', () => {
+  const store = new DocumentStore();
+  const before = data.get(KEY);
+  quota = 10;
+  assert.throws(() => store.updateActive({ title: 't', content: 'dài'.repeat(99) }), /đã đầy/);
+  assert.throws(() => store.create('Mới'), /đã đầy/);
+  assert.equal(data.get(KEY), before);
+  assert.equal(store.docs.length, 1);
+  const out = JSON.parse(store.exportSingleJson({ title: 't', content: 'chưa lưu' }));
+  assert.equal(out.doc.content, 'chưa lưu');
+});
+
+test('removing the last document leaves a blank one', () => {
+  const store = new DocumentStore();
+  const doc = store.remove(store.activeId);
+  assert.equal(store.docs.length, 1);
+  assert.equal(doc.content, '<p><br></p>');
+});

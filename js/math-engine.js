@@ -3,6 +3,7 @@
  */
 
 import { convertLatexToMarkup } from 'https://esm.run/mathlive';
+import { toDelimitedLatex } from './latex-normalize.js?v=11';
 
 /**
  * Render a LaTeX expression into static MathLive HTML markup for buttons & icons
@@ -177,6 +178,8 @@ export function createMathNode(latex = '', mode = 'inline', callbacks = {}) {
       mf.smartSuperscript = true;
       mf.removeExtraneousParentheses = true;
       mf.mathModeSpace = '\\:';
+      // Text put on the clipboard by Ctrl+C / Ctrl+X (MathLive keeps its own lossless format beside it)
+      mf.onExport = (_mf, tex) => toDelimitedLatex(tex, wrapper.dataset.mode);
       mf.inlineShortcuts = {
         ...(mf.inlineShortcuts || {}),
         ...CUSTOM_INLINE_SHORTCUTS,

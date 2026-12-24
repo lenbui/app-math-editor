@@ -5,6 +5,8 @@
  * - Formula Vector SVG & High-DPI PNG (via lazy-loaded MathJax tex-svg)
  */
 
+import { toPortableLatex } from './latex-normalize.js?v=11';
+
 const ZWSP_RE = /\u200B/g;
 
 function cleanText(str) {
@@ -22,8 +24,8 @@ function escapeLatexText(str) {
 
 function getMathLatex(node) {
   const mf = node.querySelector('math-field');
-  if (mf && typeof mf.value === 'string') return mf.value.trim();
-  return (node.dataset.latex || '').trim();
+  if (mf && typeof mf.value === 'string') return toPortableLatex(mf.value);
+  return toPortableLatex(node.dataset.latex);
 }
 
 /* ---------- Markdown Export ---------- */
@@ -238,7 +240,8 @@ function loadMathJaxSvg() {
 
   mathJaxReadyPromise = new Promise((resolve, reject) => {
     window.MathJax = {
-      tex: { inlineMath: [['$', '$']] },
+      // Without these two, unknown commands are drawn as red text instead of being reported
+      tex: { inlineMath: [['$', '$']], packages: { '[-]': ['noundefined', 'noerrors'] } },
       svg: { fontCache: 'none' },
       startup: {
         typeset: false,
@@ -260,7 +263,9 @@ function loadMathJaxSvg() {
 
 export async function renderLatexToSvgString(latex) {
   const MJ = await loadMathJaxSvg();
-  const container = await MJ.tex2svgPromise(latex, { display: true });
+  const container = await MJ.tex2svgPromise(toPortableLatex(latex), { display: true });
+  const failed = container.querySelector('[data-mjx-error]');
+  if (failed) throw new Error(`Không xuất được ảnh: ${failed.getAttribute('data-mjx-error')}`);
   const svg = container.querySelector('svg');
   if (!svg) throw new Error('Không thể chuyển công thức sang SVG.');
 

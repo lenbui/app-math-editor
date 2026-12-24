@@ -2,11 +2,11 @@
  * MathPad — Main Application Entry Point
  */
 
-import { initMathEngine, executeGridAction } from './math-engine.js?v=8';
-import { MathDocumentEditor } from './editor.js?v=8';
-import { SuggestionBox } from './suggestion.js?v=8';
-import { initToolbars } from './toolbar.js?v=10';
-import { DocumentStore } from './storage.js?v=8';
+import { initMathEngine, executeGridAction } from './math-engine.js?v=11';
+import { MathDocumentEditor } from './editor.js?v=11';
+import { SuggestionBox } from './suggestion.js?v=11';
+import { initToolbars } from './toolbar.js?v=11';
+import { DocumentStore } from './storage.js?v=11';
 import {
   domToLatex,
   domToMarkdown,
@@ -14,7 +14,8 @@ import {
   sanitizeFilename,
   renderLatexToSvgString,
   renderLatexToPngBlob,
-} from './exporter.js?v=8';
+} from './exporter.js?v=11';
+import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=11';
 
 const THEME_KEY = 'mathpad_theme_v1';
 const ZOOM_KEY = 'mathpad_zoom_v1';
@@ -35,11 +36,11 @@ const docSearchInput = document.getElementById('doc-search-input');
 const toastEl = document.getElementById('toast');
 
 let toastTimer = null;
-function showToast(message) {
+function showToast(message, duration = 2400) {
   toastEl.textContent = message;
   toastEl.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), duration);
 }
 
 /* ---------- Theme (Light / Dark) ---------- */
@@ -93,17 +94,54 @@ btnZoomOut.addEventListener('click', () => stepZoom(-1));
 /* ---------- Auto-save (Debounced) ---------- */
 
 let saveTimer = null;
+let isDirty = false;
+
+function setSaveStatus(text, failed = false) {
+  saveStatus.textContent = text;
+  saveStatus.classList.toggle('save-status-error', failed);
+}
+
+function currentDraft() {
+  return {
+    title: titleInput.value.trim() || 'Tài liệu chưa đặt tên',
+    content: editor.serialize(),
+  };
+}
+
 function scheduleSave() {
-  saveStatus.textContent = 'Đang lưu...';
+  isDirty = true;
+  setSaveStatus('Đang lưu...');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    store.updateActive({
-      title: titleInput.value.trim() || 'Tài liệu chưa đặt tên',
-      content: editor.serialize(),
-    });
-    saveStatus.textContent = 'Đã lưu';
+  saveTimer = setTimeout(flushSave, 300);
+}
+
+/** Save pending edits now. Returns false (edits stay pending) when the browser refuses. */
+function flushSave() {
+  clearTimeout(saveTimer);
+  if (!isDirty) return true;
+  try {
+    const { doc, conflict } = store.updateActive(currentDraft());
+    isDirty = false;
+    setSaveStatus('Đã lưu');
+    if (conflict) {
+      titleInput.value = doc.title;
+      showToast('Tài liệu này vừa được sửa ở tab khác. Bản của bạn được lưu riêng.', 6000);
+    }
     renderDocList();
-  }, 300);
+    return true;
+  } catch (err) {
+    setSaveStatus('⚠ Chưa lưu được', true);
+    showToast(err.message, 6000);
+    return false;
+  }
+}
+
+function tryStore(action) {
+  try {
+    action();
+  } catch (err) {
+    showToast(err.message, 6000);
+  }
 }
 
 /* ---------- Suggestion Box & Editor ---------- */
@@ -119,7 +157,8 @@ const suggestionBox = new SuggestionBox(
       editor.activeMathField = targetMathField;
     }
     editor.insertLatex(latex, 'inline');
-  }
+  },
+  () => editor.restoreCaret()
 );
 
 const editor = new MathDocumentEditor(editorEl, {
@@ -129,7 +168,7 @@ const editor = new MathDocumentEditor(editorEl, {
   },
   onCopyLatex: async (mf) => {
     if (!mf) return;
-    await copyText(mf.value || '', 'Đã copy mã LaTeX!');
+    await copyText(toPortableLatex(mf.value), `Đã copy mã LaTeX!${slotNote(mf.value)}`);
   },
   onToggleCode: (mf, wrapper) => {
     toolbarApi?.toggleCodePanel(mf, wrapper);
@@ -173,7 +212,7 @@ toolbarApi = initToolbars({
     }
 
     if (action === 'copy-latex') {
-      await copyText(latex, 'Đã copy mã LaTeX!');
+      await copyText(toPortableLatex(latex), `Đã copy mã LaTeX!${slotNote(latex)}`);
     } else if (action === 'toggle-mode') {
       editor.toggleMathMode(wrapper);
     } else if (action === 'delete') {
@@ -184,7 +223,7 @@ toolbarApi = initToolbars({
         showToast('Đang tạo file SVG...');
         const svg = await renderLatexToSvgString(latex);
         downloadFile(svg, 'formula.svg', 'image/svg+xml;charset=utf-8');
-        showToast('Đã tải xuống formula.svg');
+        showToast(`Đã tải xuống formula.svg${slotNote(latex)}`);
       } catch (err) {
         showToast(err.message || 'Lỗi khi xuất SVG.');
       }
@@ -194,7 +233,7 @@ toolbarApi = initToolbars({
         showToast('Đang tạo ảnh PNG...');
         const blob = await renderLatexToPngBlob(latex, 3);
         downloadFile(blob, 'formula.png', 'image/png');
-        showToast('Đã tải xuống formula.png');
+        showToast(`Đã tải xuống formula.png${slotNote(latex)}`);
       } catch (err) {
         showToast(err.message || 'Lỗi khi xuất PNG.');
       }
@@ -205,7 +244,7 @@ toolbarApi = initToolbars({
         const blob = await renderLatexToPngBlob(latex, 3);
         if (navigator.clipboard && window.ClipboardItem) {
           await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-          showToast('Đã copy ảnh PNG vào Clipboard!');
+          showToast(`Đã copy ảnh PNG vào Clipboard!${slotNote(latex)}`);
         } else {
           downloadFile(blob, 'formula.png', 'image/png');
           showToast('Trình duyệt không hỗ trợ copy ảnh, đã tải file PNG.');
@@ -216,6 +255,11 @@ toolbarApi = initToolbars({
     }
   },
 });
+
+// Empty slots are exported as nothing at all, so say that some are left
+function slotNote(latex) {
+  return hasEmptySlot(latex) ? ' Lưu ý: công thức còn ô trống.' : '';
+}
 
 async function copyText(text, successMsg) {
   try {
@@ -242,8 +286,10 @@ function loadActiveDocument() {
   const doc = store.getActive();
   if (!doc) return;
   titleInput.value = doc.title;
+  clearTimeout(saveTimer);
+  isDirty = false;
   editor.load(doc.content);
-  saveStatus.textContent = 'Đã lưu';
+  setSaveStatus('Đã lưu');
   renderDocList();
 }
 
@@ -273,14 +319,22 @@ function renderDocList() {
         ev.stopPropagation();
         const act = actionBtn.dataset.docAction;
         if (act === 'duplicate') {
-          store.duplicate(doc.id);
-          loadActiveDocument();
-          showToast('Đã nhân bản tài liệu.');
+          if (!flushSave()) return;
+          tryStore(() => {
+            store.duplicate(doc.id);
+            loadActiveDocument();
+            showToast('Đã nhân bản tài liệu.');
+          });
         } else if (act === 'delete') {
           if (confirm(`Xóa tài liệu "${doc.title}"?`)) {
-            store.remove(doc.id);
-            loadActiveDocument();
-            showToast('Đã xóa tài liệu.');
+            // No flush first: deleting must stay possible when storage is full
+            const wasActive = doc.id === store.activeId;
+            tryStore(() => {
+              store.remove(doc.id);
+              if (wasActive) loadActiveDocument();
+              else if (flushSave()) renderDocList();
+              showToast('Đã xóa tài liệu.');
+            });
           }
         }
         return;
@@ -288,10 +342,7 @@ function renderDocList() {
 
       if (doc.id !== store.activeId) {
         // Flush current doc before switching
-        store.updateActive({
-          title: titleInput.value.trim() || 'Tài liệu chưa đặt tên',
-          content: editor.serialize(),
-        });
+        if (!flushSave()) return;
         store.setActive(doc.id);
         loadActiveDocument();
       }
@@ -306,13 +357,12 @@ document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
 });
 
 document.getElementById('btn-new-doc').addEventListener('click', () => {
-  store.updateActive({
-    title: titleInput.value.trim() || 'Tài liệu chưa đặt tên',
-    content: editor.serialize(),
+  if (!flushSave()) return;
+  tryStore(() => {
+    store.create('Tài liệu mới', '<p><br></p>');
+    loadActiveDocument();
+    titleInput.select();
   });
-  store.create('Tài liệu mới', '<p><br></p>');
-  loadActiveDocument();
-  titleInput.select();
 });
 
 docSearchInput.addEventListener('input', () => renderDocList());
@@ -364,12 +414,10 @@ document.getElementById('export-menu').addEventListener('click', (ev) => {
   } else if (type === 'pdf') {
     window.print();
   } else if (type === 'json-doc') {
-    store.updateActive({ title, content: editor.serialize() });
-    downloadFile(store.exportSingleJson(store.activeId), `${safeName}.json`, 'application/json');
+    downloadFile(store.exportSingleJson(currentDraft()), `${safeName}.json`, 'application/json');
     showToast('Đã lưu file .json');
   } else if (type === 'json-all') {
-    store.updateActive({ title, content: editor.serialize() });
-    downloadFile(store.exportAllJson(), 'mathpad-backup.json', 'application/json');
+    downloadFile(store.exportAllJson(currentDraft()), 'mathpad-backup.json', 'application/json');
     showToast('Đã sao lưu toàn bộ tài liệu (.json)');
   } else if (type === 'json-import') {
     jsonImportInput.value = '';
@@ -388,7 +436,7 @@ btnExportDownload.addEventListener('click', () => {
 
 jsonImportInput.addEventListener('change', async () => {
   const file = jsonImportInput.files?.[0];
-  if (!file) return;
+  if (!file || !flushSave()) return;
   try {
     const text = await file.text();
     const { count } = store.importJson(text);
@@ -443,5 +491,26 @@ document.addEventListener('keydown', (ev) => {
   }
 });
 
+// Never leave with unsaved text; warn only if it could not be saved
+window.addEventListener('pagehide', () => flushSave());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave();
+});
+window.addEventListener('beforeunload', (ev) => {
+  if (!flushSave()) ev.preventDefault();
+});
+
+// Another tab saved, added or deleted documents
+window.addEventListener('storage', (ev) => {
+  if (ev.key !== null && ev.key !== 'mathpad_docs_v1') return;
+  const activeChanged = store.refresh();
+  // With unsaved edits here, the next save keeps both versions instead
+  if (activeChanged && !isDirty) loadActiveDocument();
+  else renderDocList();
+});
+
 // Boot initial document
 loadActiveDocument();
+if (store.corruptBackupKey) {
+  showToast(`Dữ liệu cũ bị hỏng. Bản gốc được giữ trong localStorage, khóa "${store.corruptBackupKey}".`, 12000);
+}

@@ -8,7 +8,7 @@ import {
   renderStaticMath,
   getMathSelectionFormatState,
   buildGridLatex,
-} from './math-engine.js?v=8';
+} from './math-engine.js?v=11';
 
 const CONTEXT_BAR_KEY = 'mathpad_context_bar_v1';
 
@@ -545,6 +545,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
   function closeCodePanel(refocusMf = false) {
     if (codePanel.classList.contains('hidden')) return;
     const target = codePanelTargetMf;
+    codeInput.blur(); // before hiding, or MathLive's focus() below is dropped
     codePanel.classList.add('hidden');
     pillCodeBtn.classList.remove('active');
     codePanelTargetMf = null;

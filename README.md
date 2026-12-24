@@ -84,9 +84,22 @@ app-math-editor/
     ├── editor.js       # Lõi soạn thảo liên tục Text + Math, Smart Paste và lịch sử Undo/Redo
     ├── math-engine.js  # Cấu hình MathLive, phím tắt nội dòng, định dạng & thao tác ma trận
     ├── suggestion.js   # Hộp gợi ý lệnh `\` hỗ trợ tìm kiếm tiếng Việt/Anh
+    ├── commands.js     # Bảng lệnh của hộp gợi ý và cách xếp hạng kết quả tìm
+    ├── latex-normalize.js # Đổi LaTeX riêng của MathLive sang LaTeX chuẩn (KaTeX, MathJax, pdfLaTeX) khi copy/xuất
+    ├── rich-clipboard.js  # Copy/cắt/dán đoạn văn có công thức
     ├── toolbar.js      # Thanh định dạng, đồng bộ trạng thái nút, bảng màu, lưới m×n, panel `<>`
     ├── storage.js      # Lưu trữ đa tài liệu trên localStorage và sao lưu/nhập JSON
     └── exporter.js     # Xuất LaTeX (.tex), Markdown (.md) và ảnh công thức SVG/PNG
+```
+
+---
+
+## Kiểm thử
+
+Phần logic không cần trình duyệt (xếp hạng lệnh, chuẩn hóa LaTeX, lưu trữ) chạy bằng Node 22+:
+
+```bash
+node --test "tests/*.test.js"
 ```
 
 ---
