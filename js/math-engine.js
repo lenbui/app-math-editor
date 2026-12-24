@@ -1,0 +1,438 @@
+/**
+ * MathLive engine configuration and <math-field> factory
+ */
+
+import { convertLatexToMarkup } from 'https://esm.run/mathlive';
+
+/**
+ * Render a LaTeX expression into static MathLive HTML markup for buttons & icons
+ */
+export function renderStaticMath(latex) {
+  try {
+    return convertLatexToMarkup(latex, { defaultMode: 'math' });
+  } catch {
+    return latex;
+  }
+}
+
+/**
+ * Inspect the current selection (or atom at caret) inside <math-field>
+ * to synchronize toolbar active states (Bold, Italic, Matrix/Grid controls).
+ */
+export function getMathSelectionFormatState(mf) {
+  if (!mf) return { isBold: false, isItalic: false, isMatrixOrGrid: false };
+  const full = mf.value || '';
+  const isMatrixOrGrid = /\\begin\{(bmatrix|pmatrix|vmatrix|Bmatrix|Vmatrix|matrix|cases|aligned|array)\}/.test(full);
+
+  let sample = '';
+  try {
+    sample = mf.getValue(mf.selection, 'latex') || '';
+    if (!sample && typeof mf.position === 'number' && mf.position > 0) {
+      sample = mf.getValue([mf.position - 1, mf.position], 'latex') || '';
+    }
+  } catch {
+    sample = '';
+  }
+
+  const isBold = /\\(mathbf|boldsymbol|textbf|bm)\b/.test(sample);
+  const isExplicitUpright = /\\(mathrm|textup|textnormal|operatorname|text)\b/.test(sample);
+  const isItalic = sample ? !isExplicitUpright && !/\\mathbf\b/.test(sample) : true;
+
+  return { isBold, isItalic, isMatrixOrGrid };
+}
+
+/**
+ * Build a multi-row × multi-column LaTeX template for matrices, cases, aligned, or arrays
+ */
+export function buildGridLatex(env, rows, cols) {
+  const r = Math.max(1, Math.min(12, parseInt(rows, 10) || 2));
+  const c = Math.max(1, Math.min(12, parseInt(cols, 10) || 2));
+
+  const rowStrings = [];
+  for (let i = 0; i < r; i++) {
+    const cells = [];
+    for (let j = 0; j < c; j++) {
+      if (env === 'aligned' && j > 0 && j % 2 === 1) {
+        cells.push('= #?');
+      } else {
+        cells.push('#?');
+      }
+    }
+    rowStrings.push(cells.join(' & '));
+  }
+
+  const body = rowStrings.join(' \\\\ ');
+  if (env === 'array') {
+    const colSpec = 'c'.repeat(c);
+    return `\\begin{array}{${colSpec}} ${body} \\end{array}`;
+  }
+  return `\\begin{${env}} ${body} \\end{${env}}`;
+}
+
+/**
+ * Execute MathLive matrix/table row & column editing commands
+ */
+export function executeGridAction(mf, action) {
+  if (!mf) return false;
+  const map = {
+    'add-row': 'addRowAfter',
+    'remove-row': 'removeRow',
+    'add-col': 'addColumnAfter',
+    'remove-col': 'removeColumn',
+  };
+  const cmd = map[action];
+  if (!cmd) return false;
+  mf.focus();
+  return mf.executeCommand(cmd);
+}
+
+let configured = false;
+
+export function initMathEngine() {
+  if (configured) return;
+  configured = true;
+
+  if (window.MathfieldElement) {
+    window.MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive/fonts';
+    window.MathfieldElement.soundsDirectory = null;
+  }
+
+  // Intercept `\` at the window capture phase — BEFORE MathLive's Shadow DOM sees it!
+  window.addEventListener('keydown', (ev) => {
+    if (ev.key === '\\' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      const path = ev.composedPath ? ev.composedPath() : [];
+      const mf = path.find((el) => el?.tagName === 'MATH-FIELD');
+      if (mf && typeof mf._openSuggestionCb === 'function') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        ev.stopImmediatePropagation();
+        mf._openSuggestionCb(mf);
+      }
+    }
+  }, { capture: true });
+}
+
+export const CUSTOM_INLINE_SHORTCUTS = {
+  '->': '\\rightarrow',
+  '<-': '\\leftarrow',
+  '=>': '\\Rightarrow',
+  '<=>': '\\Leftrightarrow',
+  '<=': '\\le',
+  '>=': '\\ge',
+  '!=': '\\ne',
+  '~=': '\\approx',
+  'inf': '\\infty',
+  'pm': '\\pm',
+  'mp': '\\mp',
+  'xx': '\\times',
+  'cdot': '\\cdot',
+  'sum': '\\sum_{#?}^{#?}',
+  'int': '\\int_{#?}^{#?}',
+  'prod': '\\prod_{#?}^{#?}',
+  'lim': '\\lim_{#? \\to #?}',
+  'sqrt': '\\sqrt{#?}',
+  'cbrt': '\\sqrt[3]{#?}',
+  'forall': '\\forall',
+  'exists': '\\exists',
+  'in': '\\in',
+  'notin': '\\notin',
+  'sub': '\\subset',
+  'sube': '\\subseteq',
+  'cup': '\\cup',
+  'cap': '\\cap',
+  'RR': '\\mathbb{R}',
+  'NN': '\\mathbb{N}',
+  'ZZ': '\\mathbb{Z}',
+  'QQ': '\\mathbb{Q}',
+  'CC': '\\mathbb{C}',
+};
+
+/**
+ * Create a wrapped <math-field> element (inline or block)
+ */
+export function createMathNode(latex = '', mode = 'inline', callbacks = {}) {
+  initMathEngine();
+
+  const isBlock = mode === 'block';
+  const wrapper = document.createElement(isBlock ? 'div' : 'span');
+  wrapper.className = `math-node ${isBlock ? 'math-node-block' : 'math-node-inline'}`;
+  wrapper.setAttribute('contenteditable', 'false');
+  wrapper.dataset.mode = mode;
+
+  const mf = document.createElement('math-field');
+  mf._openSuggestionCb = (target) => callbacks.onOpenSuggestion?.(target);
+  // Prevent browser drag-and-drop from hijacking mouse text selection inside formula
+  mf.addEventListener('dragstart', (ev) => ev.preventDefault());
+  // Set initial LaTeX as textContent so MathLive parses it immediately on mount
+  if (latex) {
+    mf.textContent = latex;
+  }
+  mf.setAttribute('math-virtual-keyboard-policy', 'manual');
+
+  // Apply JS properties safely only after <math-field> is connected to the DOM
+  const configureMountedField = () => {
+    if (!mf.isConnected) return;
+    try {
+      mf.smartFence = true;
+      mf.smartSuperscript = true;
+      mf.removeExtraneousParentheses = true;
+      mf.mathModeSpace = '\\:';
+      mf.inlineShortcuts = {
+        ...(mf.inlineShortcuts || {}),
+        ...CUSTOM_INLINE_SHORTCUTS,
+      };
+      // Disable MathLive's built-in `\` -> raw latex mode so our Suggestion Box owns `\` cleanly
+      if (Array.isArray(mf.keybindings)) {
+        mf.keybindings = mf.keybindings.filter((kb) => {
+          const k = String(kb.key || '').toLowerCase();
+          const cmd = Array.isArray(kb.command) ? kb.command.join(' ') : String(kb.command || '');
+          if (k === '\\' || k.includes('backslash')) return false;
+          if (cmd.includes('switchMode') && cmd.includes('latex')) return false;
+          return true;
+        });
+      }
+      if (latex && mf.value !== latex) {
+        mf.value = latex;
+      }
+    } catch (err) {
+      console.warn('MathLive configure deferred:', err);
+    }
+  };
+
+  mf.addEventListener('mount', configureMountedField, { once: true });
+  // Fallback in case mount event already fired synchronously on insertion
+  queueMicrotask(() => {
+    if (mf.isConnected) configureMountedField();
+  });
+
+  // Seamless arrow-key exit from math-field back to document text
+  mf.addEventListener('move-out', (ev) => {
+    ev.preventDefault();
+    const dir = ev.detail?.direction || 'forward';
+    if (dir === 'backward' || dir === 'upward') {
+      callbacks.onExit?.(wrapper, 'backward');
+    } else {
+      callbacks.onExit?.(wrapper, 'forward');
+    }
+  });
+
+  // Guard: if MathLive ever switches to raw `latex` mode (e.g. via `\`), immediately cancel it
+  // by deleting the raw `\` and opening our Mathcha-style Suggestion Box instead.
+  mf.addEventListener('mode-change', () => {
+    if (mf.mode === 'latex') {
+      try {
+        mf.executeCommand('deleteBackward');
+      } catch { /* ignore */ }
+      if (mf.mode === 'latex') {
+        try { mf.mode = 'math'; } catch { /* ignore */ }
+      }
+      callbacks.onOpenSuggestion?.(mf);
+    }
+  });
+
+  // Block `\` in beforeinput as well so MathLive never inserts a raw `\` into the field
+  mf.addEventListener('beforeinput', (ev) => {
+    if (ev.data === '\\') {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      callbacks.onOpenSuggestion?.(mf);
+    }
+  }, { capture: true });
+
+  // Capture-phase keydown so we intercept `\` and shortcuts BEFORE MathLive's internal Shadow DOM handler
+  mf.addEventListener('keydown', (ev) => {
+    // Typing `$` inside an empty inline math-field upgrades it to block math ($$)
+    if (ev.key === '$' && wrapper.dataset.mode === 'inline' && !mf.value.trim()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      callbacks.onUpgradeToBlock?.(wrapper, mf);
+      return;
+    }
+
+    // Backslash opens Mathcha-style Suggestion Box (prevent MathLive's built-in `\` latex mode)
+    if (ev.key === '\\' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      callbacks.onOpenSuggestion?.(mf);
+      return;
+    }
+
+    // Ctrl+Space also opens Suggestion Box
+    if (ev.code === 'Space' && (ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      ev.stopImmediatePropagation();
+      callbacks.onOpenSuggestion?.(mf);
+      return;
+    }
+
+    // Escape or Shift+Enter exits math field smoothly to text
+    if (ev.key === 'Escape' || (ev.key === 'Enter' && ev.shiftKey)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      callbacks.onExit?.(wrapper, 'forward');
+      return;
+    }
+
+    // Backspace on an empty math-field deletes it
+    if (ev.key === 'Backspace' && !mf.value.trim()) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      callbacks.onDeleteEmpty?.(wrapper);
+      return;
+    }
+
+    // Ctrl+Z (Undo) / Ctrl+Y / Ctrl+Shift+Z (Redo) inside math-field:
+    // use MathLive's internal undo if available, otherwise fall back to document undo
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      const k = ev.key.toLowerCase();
+      if (k === 'z' && !ev.shiftKey) {
+        if (typeof mf.canUndo !== 'function' || !mf.canUndo()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          callbacks.onUndo?.();
+          return;
+        }
+      } else if (k === 'y' || (k === 'z' && ev.shiftKey)) {
+        if (typeof mf.canRedo !== 'function' || !mf.canRedo()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          ev.stopImmediatePropagation();
+          callbacks.onRedo?.();
+          return;
+        }
+      }
+    }
+
+    // Ctrl+B / Ctrl+I / Ctrl+E inside math-field
+    if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey) {
+      const k = ev.key.toLowerCase();
+      if (k === 'b') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        applyMathStyle(mf, 'bold');
+        callbacks.onChange?.();
+        callbacks.onSelectionChange?.(mf, wrapper);
+        return;
+      }
+      if (k === 'i') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        applyMathStyle(mf, 'italic');
+        callbacks.onChange?.();
+        callbacks.onSelectionChange?.(mf, wrapper);
+        return;
+      }
+      if (k === 'e') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        callbacks.onToggleCode?.(mf, wrapper);
+        return;
+      }
+    }
+
+    // Ctrl+Shift+C copies LaTeX of the active formula
+    if ((ev.ctrlKey || ev.metaKey) && ev.shiftKey && ev.key.toLowerCase() === 'c') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      callbacks.onCopyLatex?.(mf);
+    }
+  }, { capture: true });
+
+  mf.addEventListener('focusin', () => {
+    wrapper.classList.add('is-focused');
+    callbacks.onFocus?.(mf, wrapper);
+  });
+
+  mf.addEventListener('focusout', () => {
+    wrapper.classList.remove('is-focused');
+    callbacks.onBlur?.(mf, wrapper);
+  });
+
+  mf.addEventListener('input', () => {
+    callbacks.onChange?.();
+    callbacks.onSelectionChange?.(mf, wrapper);
+  });
+
+  mf.addEventListener('selection-change', () => {
+    callbacks.onSelectionChange?.(mf, wrapper);
+  });
+
+  wrapper.appendChild(mf);
+  return { wrapper, mf };
+}
+
+/**
+ * Insert a LaTeX template into a <math-field> and focus first placeholder
+ */
+export function insertLatexIntoField(mf, latex) {
+  if (!mf) return;
+  mf.focus();
+  // If MathLive is still in raw latex mode, exit it cleanly before inserting rendered LaTeX
+  let guard = 0;
+  while (mf.mode === 'latex' && guard < 10) {
+    guard++;
+    try {
+      mf.executeCommand('deleteBackward');
+    } catch {
+      break;
+    }
+  }
+  if (mf.mode === 'latex') {
+    try { mf.mode = 'math'; } catch { /* ignore */ }
+  }
+  mf.insert(latex, {
+    format: 'latex',
+    insertionMode: 'replaceSelection',
+    selectionMode: 'placeholder',
+    focus: true,
+  });
+}
+
+/**
+ * Apply bold, italic, text color, or background highlight inside a <math-field>.
+ * Works on the current selection, or sets the typing style if selection is collapsed.
+ * In MathLive, math-mode atoms use `variantStyle` ('bold' | 'italic' | 'up' | 'bolditalic'),
+ * while text-mode atoms use `fontSeries` / `fontShape`.
+ */
+export function applyMathStyle(mf, type, value = null) {
+  if (!mf || typeof mf.applyStyle !== 'function') return;
+  mf.focus();
+
+  // Ensure we are not stuck in raw LaTeX input mode
+  if (mf.mode === 'latex') {
+    mf.executeCommand('commit');
+  }
+
+  const selLatex = (() => {
+    try {
+      return mf.getValue(mf.selection, 'latex') || '';
+    } catch {
+      return '';
+    }
+  })();
+
+  if (type === 'bold') {
+    const isAlreadyBold = /\\(mathbf|boldsymbol|textbf|bm)\b/.test(selLatex);
+    if (isAlreadyBold) {
+      mf.applyStyle({ variantStyle: 'up', fontSeries: 'm' }, { operation: 'set' });
+    } else {
+      mf.applyStyle({ variantStyle: 'bold', fontSeries: 'b' }, { operation: 'set' });
+    }
+  } else if (type === 'italic') {
+    // In math mode, letters are italic by default; toggle between upright (\mathrm) and italic (\mathit)
+    const isUpright = /\\(mathrm|textnormal|textup)\b/.test(selLatex);
+    if (isUpright) {
+      mf.applyStyle({ variantStyle: 'italic', fontShape: 'it' }, { operation: 'set' });
+    } else {
+      mf.applyStyle({ variantStyle: 'up', fontShape: 'n' }, { operation: 'set' });
+    }
+  } else if (type === 'color') {
+    mf.applyStyle({ color: value || 'none' }, { operation: 'set' });
+  } else if (type === 'backgroundColor') {
+    mf.applyStyle({ backgroundColor: value || 'none' }, { operation: 'set' });
+  }
+}

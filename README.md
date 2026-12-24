@@ -1,0 +1,98 @@
+# MathPad — Trình Soạn Thảo Toán Học Nhanh (Phong Cách Mathcha)
+
+**MathPad** là ứng dụng web soạn thảo văn bản kết hợp công thức toán học theo cơ chế **WYSIWYG** (*thấy gì nhận nấy*), được xây dựng hoàn toàn bằng **HTML, CSS và JavaScript thuần** (ES Modules, **không cần bước build**), lấy cảm hứng từ tốc độ và sự tiện dụng của [Mathcha](https://www.mathcha.io/editor).
+
+---
+
+## Tính năng nổi bật
+
+- **Soạn thảo liên tục Văn bản & Toán học:** Gõ văn bản tự nhiên, bấm `$` (hoặc `Ctrl + M`) để chèn công thức nội dòng và `$$` (hoặc `Ctrl + Shift + M`) cho công thức khối căn giữa; dùng mũi tên `←` / `→` hoặc `Esc` để di chuyển mượt mà giữa chữ và công thức.
+- **Gõ công thức siêu tốc:**
+  - **Phím tắt nội dòng (Inline Shortcuts):** Gõ trực tiếp `a/b`, `x^2`, `x_i`, `sqrt`, `->`, `=>`, `<=>`, `<=`, `>=`, `!=`, `~=`, `inf`, `sum`, `int`, `lim`, `RR`, `alpha`, `pi`... tự chuyển thành ký hiệu toán học ngay lập tức.
+  - **Hộp gợi ý lệnh `\` (Suggestion Box):** Nhấn `\` trong công thức (hoặc `Ctrl + Space`) để tìm kiếm lệnh bằng cả tiếng Anh lẫn tiếng Việt không dấu (ví dụ: `\he` / `\cases`, `\align`, `\mat2`, `\dint`, `\dsum`, `\liminf`...), có sẵn công thức minh họa.
+  - **Thanh toán học nhanh:** Các nút bấm render trực tiếp bằng công thức toán thật (4 nhóm: *Cơ bản*, *Giải tích*, *Cấu trúc*, *Hy Lạp & Quan hệ*), kèm tooltip hiển thị câu lệnh LaTeX dạng nhãn code khi rê chuột.
+  - **Smart Paste:** Dán trực tiếp đoạn văn bản có chứa `$...$`, `$$...$$`, `\(...\)` hoặc `\[...\]` sẽ tự động chuyển thành công thức WYSIWYG.
+- **Soạn code LaTeX trực tiếp `<>` (2 chiều):** Bấm nút `<>` trên thanh ngữ cảnh công thức (hoặc `Ctrl + E`) để bật/tắt ô chỉnh sửa mã LaTeX đồng bộ trực tiếp theo thời gian thực với công thức WYSIWYG phía trên.
+- **Cấu trúc nhiều dòng & nhiều cột (> 2 hàng/cột):**
+  - Bộ chọn **`⊞ Lưới m×n`** trong tab *Cấu trúc* hỗ trợ tạo nhanh Ma trận (`[ ]`, `( )`), Định thức (`| |`), Hệ phương trình (`{`), Căn lề (`aligned`) và Bảng (`array`) với kích thước tùy ý đến `12 × 12`.
+  - Thanh ngữ cảnh tự động hiện 4 nút **`+Hàng`**, **`−Hàng`**, **`+Cột`**, **`−Cột`** khi con trỏ đứng bên trong cấu trúc nhiều dòng/cột.
+- **Định dạng phong phú cho cả Văn bản & Công thức:**
+  - Hỗ trợ **Đậm (`Ctrl + B`)**, **Nghiêng (`Ctrl + I`)**, **Màu chữ (`A`)** và **Màu nền / Highlight** dùng chung cho cả văn bản lẫn phần biểu thức được bôi đen bên trong công thức.
+  - Trạng thái các nút thanh công cụ tự động đồng bộ theo vị trí con trỏ.
+  - Hỗ trợ nút bật/tắt **Thanh ngữ cảnh** nổi của công thức và **Thanh toán học** nhanh để tối giản không gian làm việc.
+- **Hỗ trợ thị lực & Trải nghiệm gõ:**
+  - Chế độ **Sáng / Tối (Light & Dark Mode)**.
+  - **Thu phóng tài liệu (`75% – 200%`)** sắc nét theo vector (`Ctrl + +`, `Ctrl + -`, `Ctrl + 0`) và tự ghi nhớ.
+  - Vùng chọn và con trỏ **tương phản cao**, dễ quan sát cả trong văn bản lẫn công thức.
+  - Bộ lịch sử **Undo / Redo (`Ctrl + Z`, `Ctrl + Y`, `Ctrl + Shift + Z`)** hoạt động ổn định trên Chrome cho cả văn bản và công thức.
+- **Quản lý nhiều tài liệu & Xuất đa định dạng:**
+  - Tự động lưu vào `localStorage`, sidebar thu gọn để tạo mới, tìm kiếm, nhân bản, xóa tài liệu.
+  - Xuất **LaTeX (`.tex`)** chuẩn biên dịch (tự kèm `amsmath, amssymb, amsthm, bm, xcolor`), **Markdown + LaTeX (`.md`)**, **In / Xuất PDF** tối ưu khổ A4, sao lưu/khôi phục **`.json`**, và xuất riêng từng công thức ra ảnh **SVG / PNG** độ phân giải cao (hoặc copy ảnh PNG trực tiếp vào Clipboard).
+
+---
+
+## Cách chạy ứng dụng
+
+Vì ứng dụng sử dụng ES Modules (`<script type="module">`) và nạp MathLive qua CDN, bạn cần mở thông qua một máy chủ HTTP tĩnh (cần kết nối mạng lần đầu để tải thư viện và font toán học):
+
+### Cách 1: Chạy bằng Python
+Từ thư mục gốc dự án (`app-math-editor`):
+```bash
+python -m http.server 8765
+```
+Sau đó mở trình duyệt tại: **http://localhost:8765**
+
+*(Nếu dùng môi trường Conda `ml_env`: `conda run -n ml_env --no-capture-output python -m http.server 8765`)*
+
+### Cách 2: Dùng VS Code Live Server
+Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html` → **Open with Live Server**.
+
+---
+
+## Phím tắt nhanh
+
+| Thao tác | Phím tắt |
+| :--- | :--- |
+| Chèn công thức nội dòng (Inline Math) | `$` hoặc `Ctrl + M` |
+| Chèn công thức khối căn giữa (Block Math) | `$$` hoặc `Ctrl + Shift + M` |
+| Mở hộp gợi ý lệnh `\` | `\` (trong công thức) hoặc `Ctrl + Space` |
+| Bật / tắt bảng soạn code LaTeX `<>` | `Ctrl + E` (trong công thức) |
+| Copy mã LaTeX của công thức đang chọn | `Ctrl + Shift + C` |
+| Thoát khỏi công thức ra văn bản | `←` / `→` / `Esc` / `Shift + Enter` |
+| Đậm / Nghiêng (cả văn bản & công thức) | `Ctrl + B` / `Ctrl + I` |
+| Gạch chân (văn bản) | `Ctrl + U` |
+| Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Y` (hoặc `Ctrl + Shift + Z`) |
+| Phóng to / Thu nhỏ / Về 100% | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` |
+| In / Xuất PDF khổ A4 | `Ctrl + P` |
+| Mở bảng tra cứu phím tắt | `F1` hoặc nút `?` |
+| Markdown nhanh đầu dòng (văn bản) | `# `, `## `, `### `, `- `, `* `, `1. ` |
+
+---
+
+## Cấu trúc thư mục
+
+```text
+app-math-editor/
+├── index.html          # Khung giao diện chính, thanh công cụ, sidebar và các modal
+├── README.md           # Tài liệu hướng dẫn sử dụng
+├── styles/
+│   ├── main.css        # Hệ thống biến màu Light/Dark, layout, bảng màu, tooltip, lưới ma trận
+│   ├── editor.css      # Trang giấy A4, vùng chọn tương phản cao, style cho <math-field>
+│   └── print.css       # Tối ưu @media print cho xuất PDF khổ A4
+└── js/
+    ├── app.js          # Khởi chạy ứng dụng, quản lý theme, zoom, sidebar và modal
+    ├── editor.js       # Lõi soạn thảo liên tục Text + Math, Smart Paste và lịch sử Undo/Redo
+    ├── math-engine.js  # Cấu hình MathLive, phím tắt nội dòng, định dạng & thao tác ma trận
+    ├── suggestion.js   # Hộp gợi ý lệnh `\` hỗ trợ tìm kiếm tiếng Việt/Anh
+    ├── toolbar.js      # Thanh định dạng, đồng bộ trạng thái nút, bảng màu, lưới m×n, panel `<>`
+    ├── storage.js      # Lưu trữ đa tài liệu trên localStorage và sao lưu/nhập JSON
+    └── exporter.js     # Xuất LaTeX (.tex), Markdown (.md) và ảnh công thức SVG/PNG
+```
+
+---
+
+## Công nghệ sử dụng
+
+- **HTML5 / CSS3 / Vanilla JavaScript (ES Modules)** — Không framework, không bundler.
+- **[MathLive](https://cortexjs.io/mathlive/)** (qua `esm.run` / `jsdelivr` CDN) — Lõi nhập & hiển thị công thức toán WYSIWYG.
+- **[MathJax v3 `tex-svg`](https://www.mathjax.org/)** (nạp lười theo nhu cầu qua `jsdelivr` CDN) — Xuất công thức sang vector SVG và ảnh PNG độ phân giải cao.

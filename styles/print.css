@@ -1,0 +1,60 @@
+/* ==========================================================================
+   MathPad — Print / PDF Export Stylesheet (A4 Optimized)
+   ========================================================================== */
+
+@page {
+  size: A4;
+  margin: 18mm 20mm;
+}
+
+@media print {
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .app-shell,
+  .workspace,
+  .editor-scroll {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .paper {
+    max-width: none !important;
+    min-height: auto !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .editor-content {
+    color: #000000 !important;
+    min-height: auto !important;
+  }
+
+  .math-node-block {
+    background: transparent !important;
+    page-break-inside: avoid;
+  }
+
+  math-field {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #000000 !important;
+  }
+}
