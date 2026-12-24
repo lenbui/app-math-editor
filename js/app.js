@@ -2,11 +2,11 @@
  * MathPad — Main Application Entry Point
  */
 
-import { initMathEngine, executeGridAction } from './math-engine.js?v=11';
-import { MathDocumentEditor } from './editor.js?v=11';
-import { SuggestionBox } from './suggestion.js?v=11';
-import { initToolbars } from './toolbar.js?v=11';
-import { DocumentStore } from './storage.js?v=11';
+import { initMathEngine, executeGridAction } from './math-engine.js?v=12';
+import { MathDocumentEditor } from './editor.js?v=12';
+import { SuggestionBox } from './suggestion.js?v=12';
+import { initToolbars } from './toolbar.js?v=12';
+import { DocumentStore } from './storage.js?v=12';
 import {
   domToLatex,
   domToMarkdown,
@@ -14,8 +14,8 @@ import {
   sanitizeFilename,
   renderLatexToSvgString,
   renderLatexToPngBlob,
-} from './exporter.js?v=11';
-import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=11';
+} from './exporter.js?v=12';
+import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=12';
 
 const THEME_KEY = 'mathpad_theme_v1';
 const ZOOM_KEY = 'mathpad_zoom_v1';

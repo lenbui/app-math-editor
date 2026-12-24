@@ -8,7 +8,7 @@ import {
   renderStaticMath,
   getMathSelectionFormatState,
   buildGridLatex,
-} from './math-engine.js?v=11';
+} from './math-engine.js?v=12';
 
 const CONTEXT_BAR_KEY = 'mathpad_context_bar_v1';
 
@@ -26,7 +26,7 @@ const BG_COLORS = [
   '#e5e7eb', '#f3f4f6', '#e0f2fe', '#fce7f3',
 ];
 
-const PALETTE_GROUPS = {
+export const PALETTE_GROUPS = {
   basic: [
     { preview: '\\frac{a}{b}', name: 'Phân số', cmd: '\\frac{a}{b}', latex: '\\frac{#?}{#?}' },
     { preview: 'x^{n}', name: 'Lũy thừa', cmd: 'x^{n}', latex: '#?^{#?}' },

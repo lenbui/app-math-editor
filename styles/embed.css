@@ -1,0 +1,95 @@
+/* Single-formula editor shown inside other apps (embed.html) */
+
+body.embed {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+}
+
+.embed .math-toolbar {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: none;
+  border-bottom: 1px solid var(--border-color);
+  overflow-x: visible;
+  flex-shrink: 0;
+}
+
+.embed .math-palette {
+  flex-wrap: wrap;
+}
+
+.embed-stage {
+  flex: 1;
+  min-height: 80px;
+  overflow: auto;
+  display: flex;
+  padding: 12px 14px;
+}
+
+.embed-stage .math-node {
+  margin: auto;
+  padding: 0;
+  max-width: 100%;
+}
+
+.embed-stage .math-node:hover,
+.embed-stage .math-node.is-focused {
+  background: transparent;
+}
+
+.embed-stage math-field {
+  min-width: 220px;
+  font-size: 1.6em;
+  border-color: var(--border-color);
+}
+
+.embed-code-label {
+  padding: 0 14px 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.embed-code {
+  flex-shrink: 0;
+  margin: 0 14px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-code);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.embed-code:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.embed-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.embed-status {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.embed .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.embed .suggestion-list {
+  max-height: 200px;
+}

@@ -4,8 +4,9 @@
  * seamless cursor transitions, Markdown shortcuts, and Smart LaTeX Paste.
  */
 
-import { createMathNode, insertLatexIntoField } from './math-engine.js?v=11';
-import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=11';
+import { createMathNode, insertLatexIntoField } from './math-engine.js?v=12';
+import { sanitizeDocumentHtml } from './sanitize.js?v=12';
+import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=12';
 
 const ZWSP = '\u200B';
 
@@ -678,7 +679,8 @@ export class MathDocumentEditor {
     this.activeMathWrapper = null;
     this.options.onMathBlur?.();
 
-    this.el.innerHTML = html || '<p><br></p>';
+    this.el.replaceChildren(sanitizeDocumentHtml(html || ''));
+    if (!this.el.hasChildNodes()) this.el.innerHTML = '<p><br></p>';
 
     this._hydrate(this.el.querySelectorAll('.math-node'));
 

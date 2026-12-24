@@ -73,6 +73,7 @@ Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html`
 
 ```text
 app-math-editor/
+├── embed.html          # Trình soạn một công thức để ứng dụng khác nhúng
 ├── index.html          # Khung giao diện chính, thanh công cụ, sidebar và các modal
 ├── README.md           # Tài liệu hướng dẫn sử dụng
 ├── styles/
@@ -87,6 +88,9 @@ app-math-editor/
     ├── commands.js     # Bảng lệnh của hộp gợi ý và cách xếp hạng kết quả tìm
     ├── latex-normalize.js # Đổi LaTeX riêng của MathLive sang LaTeX chuẩn (KaTeX, MathJax, pdfLaTeX) khi copy/xuất
     ├── rich-clipboard.js  # Copy/cắt/dán đoạn văn có công thức
+    ├── sanitize.js     # Lọc HTML của tài liệu trước khi nạp (file .json có thể đến từ người khác)
+    ├── embed.js, embed-protocol.js # Trang nhúng và giao thức postMessage
+    ├── mathpad-client.js  # Thư viện gọi trang nhúng, chép sang ứng dụng khác
     ├── toolbar.js      # Thanh định dạng, đồng bộ trạng thái nút, bảng màu, lưới m×n, panel `<>`
     ├── storage.js      # Lưu trữ đa tài liệu trên localStorage và sao lưu/nhập JSON
     └── exporter.js     # Xuất LaTeX (.tex), Markdown (.md) và ảnh công thức SVG/PNG
@@ -94,9 +98,31 @@ app-math-editor/
 
 ---
 
+## Nhúng vào ứng dụng khác
+
+`embed.html` là trình soạn **một công thức**, chạy trong `<iframe>` của ứng dụng khác (ví dụ DrawMotion ở `app-animation`). Chép `js/mathpad-client.js` (một file, không phụ thuộc) sang ứng dụng đó rồi gọi:
+
+```js
+import { openMathPad } from './mathpad-client.js';
+
+const result = await openMathPad({
+  url: 'http://localhost:8765/embed.html',
+  latex: '$x^2$',     // công thức cần sửa, có hoặc không có dấu $; bỏ trống để soạn mới
+  mode: 'inline',     // 'inline' | 'block', dùng khi latex không kèm dấu
+  theme: 'light',     // 'light' | 'dark'
+});
+// { latex: 'x^2', mode: 'inline', text: '$x^2$' }, hoặc null nếu người dùng hủy
+```
+
+- `Ctrl + Enter` để chèn, `Esc` để hủy. LaTeX trả về là LaTeX chuẩn, KaTeX đọc được.
+- MathPad phải đang chạy ở địa chỉ trong `url`; nếu không, lời gọi báo lỗi sau 15 giây (đổi bằng `timeout`).
+- Chỉ ứng dụng chạy trên máy này (`localhost`, `127.0.0.1`) được nhúng. Thêm địa chỉ khác vào `ALLOWED_ORIGINS` trong `js/embed-protocol.js`.
+
+---
+
 ## Kiểm thử
 
-Phần logic không cần trình duyệt (xếp hạng lệnh, chuẩn hóa LaTeX, lưu trữ) chạy bằng Node 22+:
+Phần logic không cần trình duyệt (xếp hạng lệnh, chuẩn hóa LaTeX, lưu trữ, giao thức nhúng) chạy bằng Node 22+:
 
 ```bash
 node --test "tests/*.test.js"
@@ -107,5 +133,5 @@ node --test "tests/*.test.js"
 ## Công nghệ sử dụng
 
 - **HTML5 / CSS3 / Vanilla JavaScript (ES Modules)** — Không framework, không bundler.
-- **[MathLive](https://cortexjs.io/mathlive/)** (qua `esm.run` / `jsdelivr` CDN) — Lõi nhập & hiển thị công thức toán WYSIWYG.
+- **[MathLive](https://cortexjs.io/mathlive/)** (khóa ở `0.111.4`, qua `jsdelivr` CDN; khi nâng cấp hãy đổi ở `index.html`, `embed.html` và `js/math-engine.js`) — Lõi nhập & hiển thị công thức toán WYSIWYG.
 - **[MathJax v3 `tex-svg`](https://www.mathjax.org/)** (nạp lười theo nhu cầu qua `jsdelivr` CDN) — Xuất công thức sang vector SVG và ảnh PNG độ phân giải cao.

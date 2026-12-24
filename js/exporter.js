@@ -5,7 +5,7 @@
  * - Formula Vector SVG & High-DPI PNG (via lazy-loaded MathJax tex-svg)
  */
 
-import { toPortableLatex } from './latex-normalize.js?v=11';
+import { toPortableLatex } from './latex-normalize.js?v=12';
 
 const ZWSP_RE = /\u200B/g;
 
@@ -252,7 +252,7 @@ function loadMathJaxSvg() {
       },
     };
     const script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js';
+    script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js';
     script.async = true;
     script.onerror = () => reject(new Error('Không thể tải bộ xuất ảnh SVG/PNG (cần kết nối mạng).'));
     document.head.appendChild(script);

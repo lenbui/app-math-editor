@@ -2,8 +2,8 @@
  * MathLive engine configuration and <math-field> factory
  */
 
-import { convertLatexToMarkup } from 'https://esm.run/mathlive';
-import { toDelimitedLatex } from './latex-normalize.js?v=11';
+import { convertLatexToMarkup } from 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/+esm';
+import { toDelimitedLatex } from './latex-normalize.js?v=12';
 
 /**
  * Render a LaTeX expression into static MathLive HTML markup for buttons & icons
@@ -94,7 +94,7 @@ export function initMathEngine() {
   configured = true;
 
   if (window.MathfieldElement) {
-    window.MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive/fonts';
+    window.MathfieldElement.fontsDirectory = 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/fonts';
     window.MathfieldElement.soundsDirectory = null;
   }
 

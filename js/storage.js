@@ -239,8 +239,11 @@ export class DocumentStore {
       throw new Error('Định dạng file JSON không hợp lệ.');
     }
 
+    if (!imported.length || !imported.every((item) => item && typeof item.content === 'string')) {
+      throw new Error('Định dạng file JSON không hợp lệ.');
+    }
     const added = imported.map((item) => (
-      this._makeDoc(item.title || 'Tài liệu đã nhập', item.content || '<p><br></p>')
+      this._makeDoc(String(item.title || 'Tài liệu đã nhập'), item.content || '<p><br></p>')
     ));
     const firstNew = added[0] || null;
     if (firstNew) {

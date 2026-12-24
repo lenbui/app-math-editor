@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { MATH_COMMANDS, searchCommands } from '../js/commands.js';
 import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from '../js/latex-normalize.js';
 import { DocumentStore } from '../js/storage.js';
+import { isAllowedOrigin, parseOpenMessage } from '../js/embed-protocol.js';
 
 /* ---------- Suggestion ranking ---------- */
 
@@ -144,4 +145,37 @@ test('removing the last document leaves a blank one', () => {
   const doc = store.remove(store.activeId);
   assert.equal(store.docs.length, 1);
   assert.equal(doc.content, '<p><br></p>');
+});
+
+test('importing rejects files whose documents have no text content', () => {
+  const store = new DocumentStore();
+  assert.equal(store.importJson('{"title":5,"content":"<p>a</p>"}').activeDoc.title, '5');
+  assert.throws(() => store.importJson('{"type":"mathpad-doc","doc":{"title":"x","content":{}}}'), /không hợp lệ/);
+  assert.throws(() => store.importJson('{"type":"mathpad-backup","docs":[null]}'), /không hợp lệ/);
+  assert.equal(store.docs.length, 2);
+});
+
+/* ---------- Embedding ---------- */
+
+test('only this machine and listed origins may drive the embedded editor', () => {
+  const own = 'https://mathpad.example.com';
+  for (const ok of ['http://localhost:5180', 'http://127.0.0.1:5181', 'http://[::1]:80', 'http://a.localhost', own]) {
+    assert.ok(isAllowedOrigin(ok, own), ok);
+  }
+  for (const no of ['https://evil.com', 'https://localhost.evil.com', 'http://127.0.0.1.evil.com', 'null', '', undefined, 'file://']) {
+    assert.ok(!isAllowedOrigin(no, own), String(no));
+  }
+  assert.ok(isAllowedOrigin('https://studio.example.com', own, ['https://studio.example.com']));
+});
+
+test('open message: delimiters are removed and decide the mode', () => {
+  const open = (latex, mode) => parseOpenMessage({ mathpad: 1, type: 'open', latex, mode });
+  assert.deepEqual(open(' $x^2$ ', 'block'), { latex: 'x^2', mode: 'inline', theme: 'light' });
+  assert.deepEqual(open('$$x$$'), { latex: 'x', mode: 'block', theme: 'light' });
+  assert.deepEqual(open('\\[x\\]'), { latex: 'x', mode: 'block', theme: 'light' });
+  assert.deepEqual(open('\\(x\\)'), { latex: 'x', mode: 'inline', theme: 'light' });
+  assert.deepEqual(open('a+b', 'block'), { latex: 'a+b', mode: 'block', theme: 'light' });
+  assert.equal(open({}).latex, '');
+  assert.equal(parseOpenMessage({ type: 'open' }), null);
+  assert.equal(parseOpenMessage(null), null);
 });
