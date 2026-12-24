@@ -3,11 +3,11 @@
  * It never reads or writes MathPad's own documents.
  */
 
-import { createMathNode, insertLatexIntoField, renderStaticMath } from './math-engine.js?v=13';
-import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from './latex-normalize.js?v=13';
-import { PALETTE_GROUPS } from './toolbar.js?v=13';
-import { SuggestionBox } from './suggestion.js?v=13';
-import { PROTOCOL, isAllowedOrigin, parseOpenMessage } from './embed-protocol.js?v=13';
+import { createMathNode, insertLatexIntoField, renderStaticMath } from './math-engine.js?v=15';
+import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from './latex-normalize.js?v=15';
+import { PALETTE_GROUPS } from './toolbar.js?v=15';
+import { SuggestionBox } from './suggestion.js?v=15';
+import { PROTOCOL, isAllowedOrigin, parseOpenMessage } from './embed-protocol.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('embed-stage');

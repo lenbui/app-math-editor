@@ -5,7 +5,8 @@
  * - Formula Vector SVG & High-DPI PNG (via lazy-loaded MathJax tex-svg)
  */
 
-import { toPortableLatex } from './latex-normalize.js?v=13';
+import { NAMED_COLORS, cssColorToHex, colorNameOrHex } from './colors.js?v=15';
+import { toPortableLatex } from './latex-normalize.js?v=15';
 
 const ZWSP_RE = /\u200B/g;
 
@@ -114,24 +115,18 @@ export function domToMarkdown(editorEl, title = '') {
 
 /* ---------- LaTeX Export ---------- */
 
-function cssColorToHex6(colorStr) {
-  if (!colorStr) return null;
-  const s = colorStr.trim().toLowerCase();
-  if (!s || s === 'inherit' || s === 'initial' || s === 'transparent' || s === 'rgba(0, 0, 0, 0)') {
-    return null;
-  }
-  const hexMatch = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-  if (hexMatch) {
-    let h = hexMatch[1];
-    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-    return h.toUpperCase();
-  }
-  const rgbMatch = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (rgbMatch) {
-    const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
-    return (toHex(rgbMatch[1]) + toHex(rgbMatch[2]) + toHex(rgbMatch[3])).toUpperCase();
-  }
-  return null;
+// {name} for the shared color names, [HTML]{RRGGBB} otherwise
+function texColor(color) {
+  const spec = colorNameOrHex(color);
+  return spec?.startsWith('#') ? `[HTML]{${spec.slice(1).toUpperCase()}}` : `{${spec}}`;
+}
+
+// xcolor's own green, lime, purple... are not the shades shown in the app
+function colorDefinitions(tex) {
+  const used = new Set(Array.from(tex.matchAll(/\\(?:textcolor|colorbox|color)\{([a-z]+)\}/g), (m) => m[1]));
+  return Object.keys(NAMED_COLORS)
+    .filter((name) => used.has(name))
+    .map((name) => `\\definecolor{${name}}{HTML}{${NAMED_COLORS[name].slice(1).toUpperCase()}}`);
 }
 
 function normalizeMathLatexForTex(tex) {
@@ -165,11 +160,11 @@ function serializeInlineTex(node) {
   else if (tag === 'CODE') inner = `\\texttt{${inner}}`;
 
   // Apply inline text color & background highlight if present
-  const fgHex = cssColorToHex6(node.style?.color || (tag === 'FONT' ? node.getAttribute('color') : ''));
-  const bgHex = cssColorToHex6(node.style?.backgroundColor);
+  const fg = node.style?.color || (tag === 'FONT' ? node.getAttribute('color') : '');
+  const bg = node.style?.backgroundColor;
 
-  if (fgHex) inner = `\\textcolor[HTML]{${fgHex}}{${inner}}`;
-  if (bgHex) inner = `\\colorbox[HTML]{${bgHex}}{${inner}}`;
+  if (cssColorToHex(fg)) inner = `\\textcolor${texColor(fg)}{${inner}}`;
+  if (cssColorToHex(bg)) inner = `\\colorbox${texColor(bg)}{${inner}}`;
 
   return inner;
 }
@@ -219,12 +214,14 @@ export function domToLatex(editorEl, title = 'Tài liệu toán học') {
     }
   }
 
+  const content = body.join('\n\n');
   return [
     '\\documentclass[12pt,a4paper]{article}',
     '\\usepackage[utf8]{inputenc}',
     '\\usepackage[vietnamese]{babel}',
     '\\usepackage{amsmath, amssymb, amsthm, bm}',
     '\\usepackage{xcolor}',
+    ...colorDefinitions(content),
     '\\usepackage[margin=2cm]{geometry}',
     '',
     `\\title{${escapeLatexText(title)}}`,
@@ -233,7 +230,7 @@ export function domToLatex(editorEl, title = 'Tài liệu toán học') {
     '\\begin{document}',
     ...(title ? ['\\maketitle'] : []),
     '',
-    body.join('\n\n'),
+    content,
     '',
     '\\end{document}',
   ].join('\n');

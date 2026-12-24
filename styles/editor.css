@@ -40,6 +40,11 @@
   color: var(--sel-fg);
 }
 
+.editor-content.is-painting,
+.editor-content.is-painting math-field {
+  cursor: copy;
+}
+
 .editor-content.is-empty {
   position: relative;
 }

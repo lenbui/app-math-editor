@@ -4,8 +4,8 @@
  * keyboard navigation, and custom raw LaTeX fallback.
  */
 
-import { renderStaticMath } from './math-engine.js?v=13';
-import { searchCommands } from './commands.js?v=13';
+import { renderStaticMath } from './math-engine.js?v=15';
+import { searchCommands } from './commands.js?v=15';
 
 function toPreviewLatex(item) {
   if (item.preview) return item.preview;

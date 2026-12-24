@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mathlive@0.111.4/mathlive-static.css" />
-  <link rel="stylesheet" href="styles/main.css?v=13" />
-  <link rel="stylesheet" href="styles/editor.css?v=13" />
-  <link rel="stylesheet" href="styles/print.css?v=13" media="print" />
+  <link rel="stylesheet" href="styles/main.css?v=15" />
+  <link rel="stylesheet" href="styles/editor.css?v=15" />
+  <link rel="stylesheet" href="styles/print.css?v=15" media="print" />
 </head>
 <body>
   <div class="app-shell">
@@ -113,6 +113,9 @@
         <span class="tb-sep"></span>
 
         <div class="tb-group">
+          <button id="btn-format-painter" class="tb-btn" type="button" title="Sao chép định dạng: bấm nút rồi bôi chọn chỗ cần áp dụng (bấm đúp để dùng nhiều lần, Esc để thôi)" aria-label="Sao chép định dạng">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="14" height="6" rx="1.5"/><path d="M18 6h2.5v5H12v3"/><rect x="10" y="14" width="4" height="7" rx="1"/></svg>
+          </button>
           <button class="tb-btn" data-cmd="bold" title="Đậm (Ctrl+B — hỗ trợ cả trong công thức)"><strong>B</strong></button>
           <button class="tb-btn" data-cmd="italic" title="Nghiêng (Ctrl+I — hỗ trợ cả trong công thức)"><em>I</em></button>
           <button class="tb-btn" data-cmd="underline" title="Gạch chân (Ctrl+U)"><u>U</u></button>
@@ -123,9 +126,16 @@
               <span class="color-letter">A</span>
               <span class="color-bar" id="indicator-text-color" style="background: #dc2626;"></span>
             </button>
+            <button id="btn-text-color-list" class="tb-btn tb-color-list" type="button" title="Chọn màu chữ" aria-label="Chọn màu chữ" aria-haspopup="dialog">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
             <div class="color-popover hidden" id="popover-text-color" role="dialog" aria-label="Bảng màu chữ">
               <div class="color-popover-title">Màu chữ</div>
               <div class="color-grid" id="grid-text-color"></div>
+              <label class="color-names-option" title="Ghi màu trong LaTeX bằng tên, ví dụ \textcolor{red}{x} thay cho \textcolor{#dc2626}{x}">
+                <input type="checkbox" data-color-names />
+                <span>Dùng tên màu (red, blue…)</span>
+              </label>
               <div class="color-popover-footer">
                 <button type="button" class="color-reset-btn" data-reset-color="fg">Mặc định</button>
                 <label class="color-custom-label" title="Chọn màu bất kỳ">
@@ -142,9 +152,16 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
               <span class="color-bar" id="indicator-bg-color" style="background: #fef08a;"></span>
             </button>
+            <button id="btn-bg-color-list" class="tb-btn tb-color-list" type="button" title="Chọn màu nền" aria-label="Chọn màu nền" aria-haspopup="dialog">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
             <div class="color-popover hidden" id="popover-bg-color" role="dialog" aria-label="Bảng màu nền">
               <div class="color-popover-title">Màu nền (Highlight)</div>
               <div class="color-grid" id="grid-bg-color"></div>
+              <label class="color-names-option" title="Ghi màu trong LaTeX bằng tên, ví dụ \textcolor{red}{x} thay cho \textcolor{#dc2626}{x}">
+                <input type="checkbox" data-color-names />
+                <span>Dùng tên màu (red, blue…)</span>
+              </label>
               <div class="color-popover-footer">
                 <button type="button" class="color-reset-btn" data-reset-color="bg">Không nền</button>
                 <label class="color-custom-label" title="Chọn màu nền bất kỳ">
@@ -262,6 +279,7 @@
       <button class="pill-btn" data-action="remove-col" title="Xóa cột hiện tại">−Cột</button>
       <span class="pill-sep"></span>
     </span>
+    <button class="pill-btn hidden" id="pill-btn-clear-color" data-action="clear-color" title="Xóa màu chữ và màu nền của công thức (Ctrl+\)">Xóa màu</button>
     <button class="pill-btn" data-action="copy-latex" title="Copy mã LaTeX (Ctrl+Shift+C)">Copy LaTeX</button>
     <span class="pill-more" id="pill-more">
       <button class="pill-btn" id="pill-btn-more" type="button" title="Thêm: đổi khối/dòng, xuất ảnh" aria-label="Thêm thao tác" aria-haspopup="true" aria-expanded="false">⋯</button>
@@ -341,6 +359,7 @@
             <li><span>Gõ dấu $ thường trong văn bản</span><kbd>\$</kbd></li>
             <li><span>Mở hộp gợi ý lệnh \</span><kbd>\</kbd> hoặc <kbd>Ctrl+Space</kbd></li>
             <li><span>Thoát khỏi công thức ra văn bản</span><kbd>→</kbd> / <kbd>←</kbd> / <kbd>Esc</kbd></li>
+            <li><span>Xóa màu của công thức</span><kbd>Ctrl+\</kbd></li>
             <li><span>Copy LaTeX của công thức đang chọn</span><kbd>Ctrl+Shift+C</kbd></li>
             <li><span>Dán LaTeX tự nhận diện</span><kbd>Ctrl+V</kbd> chuỗi có <code>$...$</code></li>
           </ul>
@@ -392,6 +411,6 @@
   <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
 
   <!-- Main ES Module -->
-  <script type="module" src="js/app.js?v=13"></script>
+  <script type="module" src="js/app.js?v=15"></script>
 </body>
 </html>

@@ -2,11 +2,11 @@
  * MathPad — Main Application Entry Point
  */
 
-import { initMathEngine, executeGridAction } from './math-engine.js?v=13';
-import { MathDocumentEditor } from './editor.js?v=13';
-import { SuggestionBox } from './suggestion.js?v=13';
-import { initToolbars } from './toolbar.js?v=13';
-import { DocumentStore } from './storage.js?v=13';
+import { initMathEngine, executeGridAction } from './math-engine.js?v=15';
+import { MathDocumentEditor } from './editor.js?v=15';
+import { SuggestionBox } from './suggestion.js?v=15';
+import { initToolbars } from './toolbar.js?v=15';
+import { DocumentStore } from './storage.js?v=15';
 import {
   domToLatex,
   domToMarkdown,
@@ -14,8 +14,8 @@ import {
   sanitizeFilename,
   renderLatexToSvgString,
   renderLatexToPngBlob,
-} from './exporter.js?v=13';
-import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=13';
+} from './exporter.js?v=15';
+import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=15';
 
 const THEME_KEY = 'mathpad_theme_v1';
 const ZOOM_KEY = 'mathpad_zoom_v1';
@@ -190,6 +190,7 @@ const editor = new MathDocumentEditor(editorEl, {
 
 toolbarApi = initToolbars({
   editor,
+  notify: (message) => showToast(message),
   suggestionBox,
   onPillAction: async (action) => {
     const mf = editor.activeMathField;
@@ -208,6 +209,11 @@ toolbarApi = initToolbars({
       scheduleSave();
       toolbarApi?.syncCodePanelFromMath(mf);
       toolbarApi?.positionPill(wrapper);
+      return;
+    }
+
+    if (action === 'clear-color') {
+      clearFormulaColors();
       return;
     }
 
@@ -482,6 +488,12 @@ document.addEventListener('keydown', (ev) => {
     ev.preventDefault();
     shortcutsModal.classList.toggle('hidden');
   }
+  // Ctrl+\ removes formula colors (in a text box it is left alone)
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key === '\\'
+    && !ev.target.closest?.('input, textarea')) {
+    ev.preventDefault();
+    clearFormulaColors();
+  }
   // Document zoom shortcuts: Ctrl + / Ctrl - / Ctrl 0
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
     if (ev.key === '=' || ev.key === '+') {
@@ -496,6 +508,23 @@ document.addEventListener('keydown', (ev) => {
     }
   }
 });
+
+function clearFormulaColors() {
+  const cleared = editor.clearMathColors();
+  if (cleared === null) {
+    showToast('Đặt con trỏ trong công thức, hoặc bôi chọn đoạn có công thức.');
+    return;
+  }
+  const mf = editor.activeMathField;
+  if (mf) {
+    mf.focus();
+    toolbarApi?.syncToolbarState();
+    toolbarApi?.syncCodePanelFromMath(mf);
+    toolbarApi?.positionPill(editor.activeMathWrapper);
+  }
+  if (!cleared) showToast('Công thức không có màu để xóa.');
+  else if (!mf) showToast(`Đã xóa màu ${cleared} công thức.`);
+}
 
 // Never leave with unsaved text; warn only if it could not be saved
 window.addEventListener('pagehide', () => flushSave());

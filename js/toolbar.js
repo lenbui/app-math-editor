@@ -7,24 +7,15 @@ import {
   applyMathStyle,
   renderStaticMath,
   getMathSelectionFormatState,
-  buildGridLatex,
-} from './math-engine.js?v=13';
+  buildGridLatex, hasMathColor,
+} from './math-engine.js?v=15';
+
+import { TEXT_COLORS, BG_COLORS, cssColorToHex } from './colors.js?v=15';
+import { initFormatPainter } from './format-painter.js?v=15';
 
 const CONTEXT_BAR_KEY = 'mathpad_context_bar_v1';
 
-const TEXT_COLORS = [
-  '#111827', '#4b5563', '#dc2626', '#be123c',
-  '#ea580c', '#d97706', '#16a34a', '#059669',
-  '#0d9488', '#2563eb', '#4f46e5', '#7c3aed',
-  '#9333ea', '#db2777', '#78350f', '#64748b',
-];
-
-const BG_COLORS = [
-  '#fef08a', '#fef9c3', '#d9f99d', '#bbf7d0',
-  '#a7f3d0', '#bae6fd', '#bfdbfe', '#ddd6fe',
-  '#f5d0fe', '#fbcfe8', '#fecdd3', '#fed7aa',
-  '#e5e7eb', '#f3f4f6', '#e0f2fe', '#fce7f3',
-];
+const COLOR_NAMES_KEY = 'mathpad_color_names_v1';
 
 export const PALETTE_GROUPS = {
   basic: [
@@ -84,7 +75,7 @@ export const PALETTE_GROUPS = {
   ],
 };
 
-export function initToolbars({ editor, suggestionBox, onPillAction }) {
+export function initToolbars({ editor, suggestionBox, onPillAction, notify }) {
   const textToolbar = document.getElementById('text-toolbar');
   const blockSelect = document.getElementById('block-format-select');
   const cmdButtons = new Map();
@@ -137,6 +128,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
 
   // 1b. Toolbar Active State Synchronization (Prose & Math)
   const pillGridControls = document.getElementById('pill-grid-controls');
+  const pillClearColor = document.getElementById('pill-btn-clear-color');
 
   function setBtnActive(cmd, active) {
     const btn = cmdButtons.get(cmd);
@@ -160,6 +152,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
       if (pillGridControls) {
         pillGridControls.classList.toggle('hidden', !state.isMatrixOrGrid);
       }
+      pillClearColor.classList.toggle('hidden', !hasMathColor(editor.activeMathField));
       return;
     }
 
@@ -192,6 +185,8 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
   editor.el.addEventListener('focusin', syncToolbarState);
 
   // 1c. Unified Text Color & Background Highlight Pickers
+  const btnText = document.getElementById('btn-text-color');
+  const btnBg = document.getElementById('btn-bg-color');
   const popoverText = document.getElementById('popover-text-color');
   const popoverBg = document.getElementById('popover-bg-color');
   const indicatorText = document.getElementById('indicator-text-color');
@@ -231,7 +226,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
     sel.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
   }
 
-  function applyColor(kind, hexColor) {
+  function applyColor(kind, color) {
     const mf = (editor.activeMathField && editor.el.contains(editor.activeMathField))
       ? editor.activeMathField
       : (savedMathTarget && editor.el.contains(savedMathTarget) ? savedMathTarget : null);
@@ -241,68 +236,107 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
       if (savedMathSelection) {
         try { mf.selection = savedMathSelection; } catch { /* ignore */ }
       }
-      applyMathStyle(mf, kind === 'fg' ? 'color' : 'backgroundColor', hexColor);
+      const type = kind === 'fg' ? 'color' : 'backgroundColor';
+      if (color) applyMathStyle(mf, type, color);
+      else editor.clearMathColors([type]);
       editor.options.onChange?.();
       syncCodePanelFromMath(mf);
     } else {
       editor._restoreOrCreateRange();
       try { document.execCommand('styleWithCSS', false, true); } catch { /* ignore */ }
       if (kind === 'fg') {
-        document.execCommand('foreColor', false, hexColor || 'inherit');
-        if (!hexColor) dropInheritedColor();
+        document.execCommand('foreColor', false, color || 'inherit');
+        if (!color) dropInheritedColor();
       } else {
-        document.execCommand('hiliteColor', false, hexColor || 'transparent');
+        document.execCommand('hiliteColor', false, color || 'transparent');
       }
+      document.execCommand('styleWithCSS', false, false); // bold & co. as tags, which the exporters read
       editor.options.onChange?.();
     }
 
-    if (hexColor) {
-      if (kind === 'fg') {
-        indicatorText.style.background = hexColor;
-        customTextInput.value = hexColor;
-      } else {
-        indicatorBg.style.background = hexColor;
-        customBgInput.value = hexColor;
-      }
-    }
+    if (color) setCurrentColor(kind, color);
     syncToolbarState();
   }
 
-  function buildSwatches(gridEl, colors, kind, popoverEl) {
-    gridEl.innerHTML = '';
-    for (const hex of colors) {
+  // The color the quick button applies
+  const currentColor = {};
+
+  function setCurrentColor(kind, color) {
+    currentColor[kind] = color;
+    const [indicator, input, btn, label] = kind === 'fg'
+      ? [indicatorText, customTextInput, btnText, 'Tô màu chữ']
+      : [indicatorBg, customBgInput, btnBg, 'Tô màu nền'];
+    indicator.style.background = color;
+    input.value = cssColorToHex(color);
+    btn.title = `${label}: ${color} (văn bản & công thức)`;
+  }
+
+  function buildSwatches(kind, colors) {
+    const popoverEl = kind === 'fg' ? popoverText : popoverBg;
+    popoverEl.querySelector('.color-grid').replaceChildren(...colors.map((color) => {
       const swatch = document.createElement('button');
       swatch.type = 'button';
       swatch.className = 'color-swatch';
-      swatch.style.background = hex;
-      swatch.title = hex;
+      swatch.style.background = color;
+      swatch.title = color;
+      swatch.setAttribute('aria-label', color);
       swatch.addEventListener('mousedown', (ev) => ev.preventDefault());
       swatch.addEventListener('click', () => {
-        applyColor(kind, hex);
+        applyColor(kind, color);
         popoverEl.classList.add('hidden');
       });
-      gridEl.appendChild(swatch);
-    }
+      return swatch;
+    }));
   }
 
-  buildSwatches(document.getElementById('grid-text-color'), TEXT_COLORS, 'fg', popoverText);
-  buildSwatches(document.getElementById('grid-bg-color'), BG_COLORS, 'bg', popoverBg);
-
-  function bindColorToggle(btnId, popoverEl, otherPopoverEl) {
-    const btn = document.getElementById(btnId);
-    btn.addEventListener('mousedown', (ev) => {
-      ev.preventDefault();
-      captureContext();
+  // Colors written as names (red) or codes (#dc2626); each way has its own palette
+  const nameToggles = document.querySelectorAll('[data-color-names]');
+  function useColorNames(on) {
+    const palette = on ? 'names' : 'codes';
+    buildSwatches('fg', TEXT_COLORS[palette]);
+    buildSwatches('bg', BG_COLORS[palette]);
+    setCurrentColor('fg', on ? 'red' : '#dc2626');
+    setCurrentColor('bg', BG_COLORS[palette][0]);
+    nameToggles.forEach((box) => { box.checked = on; });
+  }
+  useColorNames(localStorage.getItem(COLOR_NAMES_KEY) === 'true');
+  nameToggles.forEach((box) => {
+    box.closest('label').addEventListener('mousedown', (ev) => ev.preventDefault()); // keep the caret where it is
+    box.addEventListener('change', () => {
+      localStorage.setItem(COLOR_NAMES_KEY, String(box.checked));
+      useColorNames(box.checked);
     });
-    btn.addEventListener('click', (ev) => {
+  });
+
+  function bindColorButton(kind, btn, listBtn, popoverEl, otherPopoverEl) {
+    [btn, listBtn].forEach((el) => el.addEventListener('mousedown', (ev) => ev.preventDefault()));
+    btn.addEventListener('click', () => {
+      captureContext();
+      popoverEl.classList.add('hidden');
+      applyColor(kind, currentColor[kind]);
+    });
+    listBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
+      captureContext();
       otherPopoverEl.classList.add('hidden');
       popoverEl.classList.toggle('hidden');
+      popoverEl.style.left = '0';
+      popoverEl.style.left = `${Math.min(0, window.innerWidth - 10 - popoverEl.getBoundingClientRect().right)}px`;
     });
   }
 
-  bindColorToggle('btn-text-color', popoverText, popoverBg);
-  bindColorToggle('btn-bg-color', popoverBg, popoverText);
+  bindColorButton('fg', btnText, document.getElementById('btn-text-color-list'), popoverText, popoverBg);
+  bindColorButton('bg', btnBg, document.getElementById('btn-bg-color-list'), popoverBg, popoverText);
+
+  initFormatPainter({
+    editor,
+    button: document.getElementById('btn-format-painter'),
+    notify,
+    onApplied: () => {
+      syncToolbarState();
+      if (editor.activeMathField) syncCodePanelFromMath(editor.activeMathField);
+    },
+  });
 
   document.querySelectorAll('[data-reset-color]').forEach((btn) => {
     btn.addEventListener('mousedown', (ev) => ev.preventDefault());

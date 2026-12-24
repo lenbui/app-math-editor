@@ -18,6 +18,8 @@
   - Thanh ngữ cảnh tự động hiện 4 nút **`+Hàng`**, **`−Hàng`**, **`+Cột`**, **`−Cột`** khi con trỏ đứng bên trong cấu trúc nhiều dòng/cột.
 - **Định dạng phong phú cho cả Văn bản & Công thức:**
   - Hỗ trợ **Đậm (`Ctrl + B`)**, **Nghiêng (`Ctrl + I`)**, **Màu chữ (`A`)** và **Màu nền / Highlight** dùng chung cho cả văn bản lẫn phần biểu thức được bôi đen bên trong công thức.
+  - Nút màu tô ngay bằng màu đang chọn; mũi tên `▾` bên cạnh mở bảng màu. Bật **Dùng tên màu** trong bảng để LaTeX ghi `\textcolor{red}{x}` thay cho mã `#dc2626`.
+  - **Sao chép định dạng**: đặt con trỏ ở chỗ có định dạng, bấm nút cọ lăn rồi bôi chọn (hoặc bấm vào) từ hay công thức cần áp dụng. Bấm đúp nút để dùng nhiều lần, `Esc` để thôi.
   - Trạng thái các nút thanh công cụ tự động đồng bộ theo vị trí con trỏ.
   - Hỗ trợ nút bật/tắt **Thanh ngữ cảnh** nổi của công thức và **Thanh toán học** nhanh để tối giản không gian làm việc.
 - **Hỗ trợ thị lực & Trải nghiệm gõ:**
@@ -58,6 +60,7 @@ Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html`
 | Gõ dấu `$` thường trong văn bản | `\$` |
 | Mở hộp gợi ý lệnh `\` | `\` (trong công thức) hoặc `Ctrl + Space` |
 | Bật / tắt bảng soạn code LaTeX `<>` | `Ctrl + E` (trong công thức) |
+| Xóa màu của công thức (hoặc mọi công thức trong đoạn bôi chọn) | `Ctrl + \` |
 | Copy mã LaTeX của công thức đang chọn | `Ctrl + Shift + C` |
 | Thoát khỏi công thức ra văn bản | `←` / `→` / `Esc` / `Shift + Enter` |
 | Đậm / Nghiêng (cả văn bản & công thức) | `Ctrl + B` / `Ctrl + I` |
@@ -92,6 +95,8 @@ app-math-editor/
     ├── sanitize.js     # Lọc HTML của tài liệu trước khi nạp (file .json có thể đến từ người khác)
     ├── embed.js, embed-protocol.js # Trang nhúng và giao thức postMessage
     ├── mathpad-client.js  # Thư viện gọi trang nhúng, chép sang ứng dụng khác
+    ├── colors.js       # Bảng màu, tên màu dùng chung cho soạn thảo và xuất file
+    ├── format-painter.js # Sao chép định dạng
     ├── toolbar.js      # Thanh định dạng, đồng bộ trạng thái nút, bảng màu, lưới m×n, panel `<>`
     ├── storage.js      # Lưu trữ đa tài liệu trên localStorage và sao lưu/nhập JSON
     └── exporter.js     # Xuất LaTeX (.tex), Markdown (.md) và ảnh công thức SVG/PNG

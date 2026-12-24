@@ -5,6 +5,7 @@ import { MATH_COMMANDS, searchCommands } from '../js/commands.js';
 import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from '../js/latex-normalize.js';
 import { DocumentStore } from '../js/storage.js';
 import { isAllowedOrigin, parseOpenMessage } from '../js/embed-protocol.js';
+import { NAMED_COLORS, TEXT_COLORS, BG_COLORS, colorNameOrHex } from '../js/colors.js';
 
 /* ---------- Suggestion ranking ---------- */
 
@@ -178,4 +179,19 @@ test('open message: delimiters are removed and decide the mode', () => {
   assert.equal(open({}).latex, '');
   assert.equal(parseOpenMessage({ type: 'open' }), null);
   assert.equal(parseOpenMessage(null), null);
+});
+
+/* ---------- Colors ---------- */
+
+test('colors are written by name only when they are exactly a shared name', () => {
+  assert.equal(colorNameOrHex('red'), 'red');
+  assert.equal(colorNameOrHex('rgb(0, 128, 0)'), 'green');
+  assert.equal(colorNameOrHex('#F00'), 'red');
+  assert.equal(colorNameOrHex('rgb(220, 38, 38)'), '#dc2626');
+  for (const none of ['', null, 'inherit', 'transparent', 'rgba(0, 0, 0, 0)', 'constructor']) {
+    assert.equal(colorNameOrHex(none), null, String(none));
+  }
+  for (const { names } of [TEXT_COLORS, BG_COLORS]) {
+    assert.ok(names.every((name) => NAMED_COLORS[name]));
+  }
 });

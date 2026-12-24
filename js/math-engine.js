@@ -2,8 +2,9 @@
  * MathLive engine configuration and <math-field> factory
  */
 
+import { namedColorMap } from './colors.js?v=15';
 import { convertLatexToMarkup } from 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/+esm';
-import { toDelimitedLatex } from './latex-normalize.js?v=13';
+import { toDelimitedLatex } from './latex-normalize.js?v=15';
 
 /**
  * Render a LaTeX expression into static MathLive HTML markup for buttons & icons
@@ -168,6 +169,9 @@ export function createMathNode(latex = '', mode = 'inline', callbacks = {}) {
   wrapper.dataset.mode = mode;
 
   const mf = document.createElement('math-field');
+  // Before the content is parsed, which is when colors are resolved
+  mf.colorMap = namedColorMap;
+  mf.backgroundColorMap = namedColorMap;
   mf._openSuggestionCb = (target) => callbacks.onOpenSuggestion?.(target);
   // Prevent browser drag-and-drop from hijacking mouse text selection inside formula
   mf.addEventListener('dragstart', (ev) => ev.preventDefault());
@@ -402,6 +406,78 @@ export function insertLatexIntoField(mf, latex) {
   });
 }
 
+// MathLive's applyStyle() leaves no undo step, so the next Ctrl+Z would also take back the typing
+// before it. snapshot() is not public API (MathLive is pinned).
+function saveUndoStep(mf) {
+  mf._mathfield?.snapshot?.();
+}
+
+export function hasMathColor(mf) {
+  return /\\(textcolor|colorbox|color)(?![A-Za-z])/.test(mf?.value || '');
+}
+
+/**
+ * Remove text and/or background color from the selected part of a formula, or from all of it
+ * when nothing colored is selected. Returns whether there was any color to remove.
+ */
+export function clearMathColor(mf, types = ['color', 'backgroundColor']) {
+  if (!hasMathColor(mf)) return false;
+  if (mf.mode === 'latex') mf.executeCommand('commit');
+
+  const style = Object.fromEntries(types.map((type) => [type, 'none']));
+  // Restyling also makes MathLive respace the LaTeX and fill in missing cells
+  const content = () => mf.value.replace(/\s|\\placeholder\{\}/g, '');
+  const before = content();
+  const selection = mf.selection;
+
+  if (!mf.selectionIsCollapsed) mf.applyStyle(style, { operation: 'set' });
+  if (content() === before) {
+    mf.selection = { ranges: [[0, mf.lastOffset]] };
+    mf.applyStyle(style, { operation: 'set' });
+    try { mf.selection = selection; } catch { /* the formula got shorter */ }
+  }
+  const cleared = content() !== before;
+  if (cleared) saveUndoStep(mf);
+  return cleared;
+}
+
+/**
+ * Format of the first selected symbol, of the one before the caret, or of the first in the formula
+ * (`whole`). Reads MathLive's atoms, which are not public API (MathLive is pinned).
+ */
+export function readMathFormat(mf, whole = false) {
+  const model = mf._mathfield?.model;
+  if (!model) return null;
+  const [start, end] = whole ? [0, mf.lastOffset] : mf.selection.ranges[0];
+  let at = start === end ? start : start + 1;
+  while (at < mf.lastOffset && model.at(at)?.type === 'first') at++;
+  const style = model.at(at)?.style || {};
+  const variant = style.variantStyle || '';
+  return {
+    variant,
+    bold: variant.startsWith('bold') || style.fontSeries === 'b',
+    italic: style.fontShape === 'it',
+    underline: false,
+    color: style.verbatimColor || style.color || null,
+    backgroundColor: style.verbatimBackgroundColor || style.backgroundColor || null,
+  };
+}
+
+/** Replace the format of the selected part, or of the whole formula if nothing is selected */
+export function applyMathFormat(mf, format, whole = false) {
+  const selection = mf.selection;
+  if (whole || mf.selectionIsCollapsed) mf.selection = { ranges: [[0, mf.lastOffset]] };
+  mf.applyStyle({
+    variantStyle: format.variant ?? (format.bold ? 'bold' : ''),
+    fontSeries: format.bold ? 'b' : 'auto',
+    fontShape: format.italic ? 'it' : 'auto',
+    color: format.color || 'none',
+    backgroundColor: format.backgroundColor || 'none',
+  }, { operation: 'set' });
+  try { mf.selection = selection; } catch { /* the formula got shorter */ }
+  saveUndoStep(mf);
+}
+
 /**
  * Apply bold, italic, text color, or background highlight inside a <math-field>.
  * Works on the current selection, or sets the typing style if selection is collapsed.
@@ -417,6 +493,7 @@ export function applyMathStyle(mf, type, value = null) {
     mf.executeCommand('commit');
   }
 
+  const before = mf.value;
   const selLatex = (() => {
     try {
       return mf.getValue(mf.selection, 'latex') || '';
@@ -446,4 +523,5 @@ export function applyMathStyle(mf, type, value = null) {
   } else if (type === 'backgroundColor') {
     mf.applyStyle({ backgroundColor: value || 'none' }, { operation: 'set' });
   }
+  if (mf.value !== before) saveUndoStep(mf);
 }

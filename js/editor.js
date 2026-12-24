@@ -4,9 +4,9 @@
  * seamless cursor transitions, Markdown shortcuts, and Smart LaTeX Paste.
  */
 
-import { createMathNode, insertLatexIntoField } from './math-engine.js?v=13';
-import { sanitizeDocumentHtml } from './sanitize.js?v=13';
-import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=13';
+import { createMathNode, insertLatexIntoField, clearMathColor } from './math-engine.js?v=15';
+import { sanitizeDocumentHtml } from './sanitize.js?v=15';
+import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=15';
 
 const ZWSP = '\u200B';
 
@@ -581,6 +581,33 @@ export class MathDocumentEditor {
     range.collapse(true);
     sel.removeAllRanges();
     sel.addRange(range);
+  }
+
+  /** Formulas inside the text selection */
+  selectedMathFields() {
+    const sel = window.getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed) return [];
+    const range = sel.getRangeAt(0);
+    return Array.from(this.el.querySelectorAll('.math-node'))
+      .filter((node) => range.intersectsNode(node))
+      .map((node) => node.querySelector('math-field'));
+  }
+
+  /**
+   * Remove colors from the formula being edited, or from every formula in the text selection.
+   * Returns how many formulas changed, or null when there is no formula to act on.
+   */
+  clearMathColors(types) {
+    const fields = this.activeMathField ? [this.activeMathField] : this.selectedMathFields();
+    if (!fields.length) return null;
+
+    this.recordSnapshot(true);
+    const cleared = fields.filter((mf) => clearMathColor(mf, types)).length;
+    if (cleared) {
+      this.recordSnapshot(true);
+      this._edited();
+    }
+    return cleared;
   }
 
   removeMathNode(wrapper) {

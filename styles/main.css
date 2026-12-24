@@ -116,7 +116,7 @@ html, body {
   justify-content: space-between;
   gap: 12px;
   flex-shrink: 0;
-  z-index: 30;
+  z-index: 116; /* its menus open over the formula pill (90) and code panel (110) */
 }
 
 .topbar-left, .topbar-right {
@@ -362,7 +362,7 @@ kbd {
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border-color);
   flex-shrink: 0;
-  z-index: 20;
+  z-index: 115; /* same for the color pickers */
 }
 
 .toolbar-row {
@@ -474,6 +474,18 @@ kbd {
   line-height: 1;
 }
 
+.tb-color-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tb-color-list {
+  min-width: 0;
+  padding: 0 3px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .color-letter {
   font-weight: 700;
   font-size: 13px;
@@ -528,6 +540,21 @@ kbd {
 .color-swatch:hover {
   transform: scale(1.16);
   box-shadow: 0 0 0 2px var(--accent);
+}
+
+.color-names-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.color-names-option input {
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 .color-popover-footer {
@@ -1402,7 +1429,7 @@ kbd {
     top: 52px;
     bottom: 0;
     left: 0;
-    z-index: 40;
+    z-index: 115; /* over the toolbar, which it comes after */
     box-shadow: var(--shadow-lg);
   }
   .topbar {
