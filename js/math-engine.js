@@ -3,7 +3,7 @@
  */
 
 import { convertLatexToMarkup } from 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/+esm';
-import { toDelimitedLatex } from './latex-normalize.js?v=12';
+import { toDelimitedLatex } from './latex-normalize.js?v=13';
 
 /**
  * Render a LaTeX expression into static MathLive HTML markup for buttons & icons
@@ -16,14 +16,21 @@ export function renderStaticMath(latex) {
   }
 }
 
+// The array the caret is in, as MathLive's own row/column commands see it. That is not public API
+// (MathLive is pinned), so without it fall back to "the formula has a grid somewhere".
+function isCaretInGrid(mf) {
+  const model = mf._mathfield?.model;
+  if (model && 'parentEnvironment' in model) return Boolean(model.parentEnvironment);
+  return /\\begin\{([bpvBV]?matrix|cases|aligned|array)\}/.test(mf.value || '');
+}
+
 /**
  * Inspect the current selection (or atom at caret) inside <math-field>
  * to synchronize toolbar active states (Bold, Italic, Matrix/Grid controls).
  */
 export function getMathSelectionFormatState(mf) {
   if (!mf) return { isBold: false, isItalic: false, isMatrixOrGrid: false };
-  const full = mf.value || '';
-  const isMatrixOrGrid = /\\begin\{(bmatrix|pmatrix|vmatrix|Bmatrix|Vmatrix|matrix|cases|aligned|array)\}/.test(full);
+  const isMatrixOrGrid = isCaretInGrid(mf);
 
   let sample = '';
   try {
@@ -421,7 +428,8 @@ export function applyMathStyle(mf, type, value = null) {
   if (type === 'bold') {
     const isAlreadyBold = /\\(mathbf|boldsymbol|textbf|bm)\b/.test(selLatex);
     if (isAlreadyBold) {
-      mf.applyStyle({ variantStyle: 'up', fontSeries: 'm' }, { operation: 'set' });
+      // '' is "no style": letters go back to math italic, digits to upright
+      mf.applyStyle({ variantStyle: '', fontSeries: 'auto' }, { operation: 'set' });
     } else {
       mf.applyStyle({ variantStyle: 'bold', fontSeries: 'b' }, { operation: 'set' });
     }
@@ -429,7 +437,7 @@ export function applyMathStyle(mf, type, value = null) {
     // In math mode, letters are italic by default; toggle between upright (\mathrm) and italic (\mathit)
     const isUpright = /\\(mathrm|textnormal|textup)\b/.test(selLatex);
     if (isUpright) {
-      mf.applyStyle({ variantStyle: 'italic', fontShape: 'it' }, { operation: 'set' });
+      mf.applyStyle({ variantStyle: '', fontShape: 'auto' }, { operation: 'set' });
     } else {
       mf.applyStyle({ variantStyle: 'up', fontShape: 'n' }, { operation: 'set' });
     }

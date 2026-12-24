@@ -31,6 +31,10 @@
     margin: 0 !important;
   }
 
+  .editor-content.is-empty::before {
+    display: none !important;
+  }
+
   .paper {
     max-width: none !important;
     min-height: auto !important;

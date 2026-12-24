@@ -13,7 +13,7 @@
 
   --text-primary: #111827;
   --text-secondary: #4b5563;
-  --text-muted: #9ca3af;
+  --text-muted: #667085;
 
   --border-color: #e5e7eb;
   --border-strong: #d1d5db;
@@ -57,7 +57,7 @@
 
   --text-primary: #f3f4f6;
   --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
+  --text-muted: #8b93a3;
 
   --border-color: #272c3a;
   --border-strong: #374151;
@@ -1002,6 +1002,39 @@ kbd {
   display: inline-block;
 }
 
+.pill-more {
+  position: relative;
+  display: inline-flex;
+}
+
+.pill-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: none;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.pill-more.open .pill-menu {
+  display: flex;
+}
+
+.pill-more.opens-up .pill-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.pill-menu .pill-btn {
+  padding: 7px 9px;
+  text-align: left;
+}
+
 .pill-grid-controls {
   display: inline-flex;
   align-items: center;
@@ -1372,8 +1405,28 @@ kbd {
     z-index: 40;
     box-shadow: var(--shadow-lg);
   }
+  .topbar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .topbar-left, .topbar-right {
+    gap: 4px;
+  }
+  .topbar-right {
+    flex-shrink: 0;
+  }
   .doc-title-input {
-    width: 140px;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .brand,
+  .topbar-sep,
+  .zoom-select,
+  #btn-export-menu span,
+  .save-status:not(.save-status-error) {
+    display: none;
   }
   .tb-btn-math small, .tb-btn-accent small {
     display: none;

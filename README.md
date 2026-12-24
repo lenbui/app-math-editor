@@ -55,6 +55,7 @@ Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html`
 | :--- | :--- |
 | Chèn công thức nội dòng (Inline Math) | `$` hoặc `Ctrl + M` |
 | Chèn công thức khối căn giữa (Block Math) | `$$` hoặc `Ctrl + Shift + M` |
+| Gõ dấu `$` thường trong văn bản | `\$` |
 | Mở hộp gợi ý lệnh `\` | `\` (trong công thức) hoặc `Ctrl + Space` |
 | Bật / tắt bảng soạn code LaTeX `<>` | `Ctrl + E` (trong công thức) |
 | Copy mã LaTeX của công thức đang chọn | `Ctrl + Shift + C` |

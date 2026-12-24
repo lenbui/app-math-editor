@@ -40,11 +40,16 @@
   color: var(--sel-fg);
 }
 
-.editor-content:empty::before {
+.editor-content.is-empty {
+  position: relative;
+}
+
+.editor-content.is-empty::before {
   content: attr(data-placeholder);
+  position: absolute;
+  inset: 0 0 auto;
   color: var(--text-muted);
   pointer-events: none;
-  display: block;
 }
 
 .editor-content h1 {
@@ -157,6 +162,11 @@ math-field::part(menu-toggle) {
   font-size: 1.24em;
   padding: 4px 10px;
   max-width: 100%;
+  overflow-x: auto;
+}
+
+/* MathLive clips its content; let a formula wider than the page be scrolled */
+.math-node-block math-field::part(content) {
   overflow-x: auto;
 }
 

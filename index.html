@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/mathlive@0.111.4/mathlive-static.css" />
-  <link rel="stylesheet" href="styles/main.css?v=12" />
-  <link rel="stylesheet" href="styles/editor.css?v=12" />
-  <link rel="stylesheet" href="styles/print.css?v=12" media="print" />
+  <link rel="stylesheet" href="styles/main.css?v=13" />
+  <link rel="stylesheet" href="styles/editor.css?v=13" />
+  <link rel="stylesheet" href="styles/print.css?v=13" media="print" />
 </head>
 <body>
   <div class="app-shell">
@@ -263,10 +263,15 @@
       <span class="pill-sep"></span>
     </span>
     <button class="pill-btn" data-action="copy-latex" title="Copy mã LaTeX (Ctrl+Shift+C)">Copy LaTeX</button>
-    <button class="pill-btn" data-action="toggle-mode" title="Chuyển Nội dòng / Khối">Khối ⇄ Dòng</button>
-    <button class="pill-btn" data-action="copy-png" title="Copy ảnh PNG vào Clipboard">Copy PNG</button>
-    <button class="pill-btn" data-action="export-png" title="Tải ảnh PNG độ phân giải cao">PNG</button>
-    <button class="pill-btn" data-action="export-svg" title="Tải ảnh vector SVG">SVG</button>
+    <span class="pill-more" id="pill-more">
+      <button class="pill-btn" id="pill-btn-more" type="button" title="Thêm: đổi khối/dòng, xuất ảnh" aria-label="Thêm thao tác" aria-haspopup="true" aria-expanded="false">⋯</button>
+      <span class="pill-menu">
+        <button class="pill-btn" data-action="toggle-mode">Khối ⇄ Nội dòng</button>
+        <button class="pill-btn" data-action="copy-png">Copy ảnh PNG</button>
+        <button class="pill-btn" data-action="export-png">Tải ảnh PNG</button>
+        <button class="pill-btn" data-action="export-svg">Tải ảnh SVG</button>
+      </span>
+    </span>
     <button class="pill-btn pill-btn-danger" data-action="delete" title="Xóa công thức">✕</button>
   </div>
 
@@ -333,6 +338,7 @@
           <ul>
             <li><span>Chèn công thức nội dòng</span><kbd>$</kbd> hoặc <kbd>Ctrl+M</kbd></li>
             <li><span>Chèn công thức khối căn giữa</span><kbd>$$</kbd> hoặc <kbd>Ctrl+Shift+M</kbd></li>
+            <li><span>Gõ dấu $ thường trong văn bản</span><kbd>\$</kbd></li>
             <li><span>Mở hộp gợi ý lệnh \</span><kbd>\</kbd> hoặc <kbd>Ctrl+Space</kbd></li>
             <li><span>Thoát khỏi công thức ra văn bản</span><kbd>→</kbd> / <kbd>←</kbd> / <kbd>Esc</kbd></li>
             <li><span>Copy LaTeX của công thức đang chọn</span><kbd>Ctrl+Shift+C</kbd></li>
@@ -386,6 +392,6 @@
   <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
 
   <!-- Main ES Module -->
-  <script type="module" src="js/app.js?v=12"></script>
+  <script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>

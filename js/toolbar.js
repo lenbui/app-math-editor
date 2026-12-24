@@ -8,7 +8,7 @@ import {
   renderStaticMath,
   getMathSelectionFormatState,
   buildGridLatex,
-} from './math-engine.js?v=12';
+} from './math-engine.js?v=13';
 
 const CONTEXT_BAR_KEY = 'mathpad_context_bar_v1';
 
@@ -216,6 +216,21 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
     }
   }
 
+  // Chrome resets a color by writing `color: inherit`; remove it, and the <span> if nothing is left
+  function dropInheritedColor() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed) return; // collapsed: it is the style of the next typed text
+    const { startContainer, startOffset, endContainer, endOffset } = sel.getRangeAt(0);
+    if (startContainer.nodeType !== 3 || endContainer.nodeType !== 3) return;
+    editor.el.querySelectorAll('[style*="color"]').forEach((el) => {
+      if (el.style.color !== 'inherit') return;
+      el.style.removeProperty('color');
+      if (!el.getAttribute('style')) el.removeAttribute('style');
+      if (el.tagName === 'SPAN' && !el.attributes.length) el.replaceWith(...el.childNodes);
+    });
+    sel.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset);
+  }
+
   function applyColor(kind, hexColor) {
     const mf = (editor.activeMathField && editor.el.contains(editor.activeMathField))
       ? editor.activeMathField
@@ -234,6 +249,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
       try { document.execCommand('styleWithCSS', false, true); } catch { /* ignore */ }
       if (kind === 'fg') {
         document.execCommand('foreColor', false, hexColor || 'inherit');
+        if (!hexColor) dropInheritedColor();
       } else {
         document.execCommand('hiliteColor', false, hexColor || 'transparent');
       }
@@ -498,6 +514,9 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
   // 4. Floating Math Action Pill & Live 2-Way `<>` LaTeX Code Panel
   const pill = document.getElementById('math-pill');
   const pillCodeBtn = document.getElementById('pill-btn-code');
+  const pillMore = document.getElementById('pill-more');
+  const pillMoreBtn = document.getElementById('pill-btn-more');
+  const scrollContainer = document.getElementById('editor-scroll');
   const codePanel = document.getElementById('math-code-panel');
   const codeInput = document.getElementById('math-code-input');
   const btnCloseCode = document.getElementById('btn-close-math-code');
@@ -509,11 +528,18 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
   pill.addEventListener('mousedown', (ev) => ev.preventDefault());
   pill.querySelectorAll('[data-action]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      setPillMenu(false);
       onPillAction?.(btn.dataset.action);
     });
   });
 
-  function positionCodePanel(wrapper) {
+  function setPillMenu(open) {
+    pillMore.classList.toggle('open', open);
+    pillMoreBtn.setAttribute('aria-expanded', String(open));
+  }
+  pillMoreBtn.addEventListener('click', () => setPillMenu(!pillMore.classList.contains('open')));
+
+  function positionCodePanel(wrapper, offset = 0) {
     if (!wrapper || codePanel.classList.contains('hidden')) return;
     const rect = wrapper.getBoundingClientRect();
     const panelW = codePanel.offsetWidth || 440;
@@ -522,7 +548,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
     let left = rect.left + (rect.width - panelW) / 2;
     left = Math.max(12, Math.min(left, window.innerWidth - panelW - 12));
 
-    let top = rect.bottom + 10;
+    let top = rect.bottom + 10 + offset;
     if (top + panelH > window.innerHeight - 12) {
       top = Math.max(60, rect.top - panelH - 44);
     }
@@ -538,7 +564,7 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
     codeInput.value = mf.value || '';
     codePanel.classList.remove('hidden');
     pillCodeBtn.classList.add('active');
-    positionCodePanel(wrapper);
+    positionPill(wrapper);
     requestAnimationFrame(() => codeInput.focus());
   }
 
@@ -598,40 +624,44 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
       return;
     }
 
-    // Keep code panel aligned if it's open (even when context pill is toggled off via Ctrl+E)
-    if (codePanelTargetWrapper === wrapper) {
-      positionCodePanel(wrapper);
-    }
-
-    if (!contextBarEnabled) {
-      pill.classList.add('hidden');
-      return;
-    }
-
-    pill.classList.remove('hidden');
     const rect = wrapper.getBoundingClientRect();
-    const pillW = pill.offsetWidth || 360;
-    const pillH = pill.offsetHeight || 32;
+    const view = scrollContainer.getBoundingClientRect();
+    const inView = rect.bottom > view.top && rect.top < view.bottom;
+    let pillBelow = false;
 
-    let left = rect.left + (rect.width - pillW) / 2;
-    left = Math.max(10, Math.min(left, window.innerWidth - pillW - 10));
+    if (contextBarEnabled) {
+      pill.classList.remove('hidden');
+      pill.style.visibility = inView ? '' : 'hidden';
+      const pillW = pill.offsetWidth || 260;
+      const pillH = pill.offsetHeight || 32;
+      const left = Math.max(10, Math.min(rect.left + (rect.width - pillW) / 2, window.innerWidth - pillW - 10));
 
-    let top = rect.top - pillH - 8;
-    if (top < 60) {
-      top = rect.bottom + 8;
+      // Above the formula, or below it when that would cover the toolbar
+      let top = rect.top - pillH - 8;
+      if (top < view.top + 4) {
+        pillBelow = true;
+        top = Math.min(rect.bottom + 8, view.bottom - pillH - 8);
+      }
+      pill.style.left = `${Math.round(left)}px`;
+      pill.style.top = `${Math.round(top)}px`;
+      pillMore.classList.toggle('opens-up', top + pillH + 170 > window.innerHeight);
+    } else {
+      pill.classList.add('hidden');
     }
 
-    pill.style.left = `${Math.round(left)}px`;
-    pill.style.top = `${Math.round(top)}px`;
+    // Keep the code panel aligned too (it can be open with the context bar switched off)
+    if (codePanelTargetWrapper === wrapper) positionCodePanel(wrapper, pillBelow ? pill.offsetHeight + 8 : 0);
   }
 
   function hidePill() {
+    setPillMenu(false);
     pill.classList.add('hidden');
     closeCodePanel(false);
   }
 
   // Close popovers on outside click
   document.addEventListener('mousedown', (ev) => {
+    if (!ev.target.closest('#pill-more')) setPillMenu(false);
     if (!ev.target.closest('#wrap-text-color')) popoverText.classList.add('hidden');
     if (!ev.target.closest('#wrap-bg-color')) popoverBg.classList.add('hidden');
     if (!ev.target.closest('#matrix-picker-popover') && !ev.target.closest('#btn-open-matrix-picker')) {
@@ -640,11 +670,8 @@ export function initToolbars({ editor, suggestionBox, onPillAction }) {
   });
 
   // Reposition pill & code panel on scroll/resize
-  const scrollContainer = document.getElementById('editor-scroll');
   const syncFloatingPositions = () => {
-    if (editor.activeMathWrapper && !pill.classList.contains('hidden')) {
-      positionPill(editor.activeMathWrapper);
-    }
+    if (editor.activeMathWrapper) positionPill(editor.activeMathWrapper);
   };
   scrollContainer.addEventListener('scroll', syncFloatingPositions, { passive: true });
   window.addEventListener('resize', syncFloatingPositions, { passive: true });

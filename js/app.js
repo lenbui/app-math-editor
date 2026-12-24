@@ -2,11 +2,11 @@
  * MathPad — Main Application Entry Point
  */
 
-import { initMathEngine, executeGridAction } from './math-engine.js?v=12';
-import { MathDocumentEditor } from './editor.js?v=12';
-import { SuggestionBox } from './suggestion.js?v=12';
-import { initToolbars } from './toolbar.js?v=12';
-import { DocumentStore } from './storage.js?v=12';
+import { initMathEngine, executeGridAction } from './math-engine.js?v=13';
+import { MathDocumentEditor } from './editor.js?v=13';
+import { SuggestionBox } from './suggestion.js?v=13';
+import { initToolbars } from './toolbar.js?v=13';
+import { DocumentStore } from './storage.js?v=13';
 import {
   domToLatex,
   domToMarkdown,
@@ -14,8 +14,8 @@ import {
   sanitizeFilename,
   renderLatexToSvgString,
   renderLatexToPngBlob,
-} from './exporter.js?v=12';
-import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=12';
+} from './exporter.js?v=13';
+import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=13';
 
 const THEME_KEY = 'mathpad_theme_v1';
 const ZOOM_KEY = 'mathpad_zoom_v1';
@@ -345,12 +345,17 @@ function renderDocList() {
         if (!flushSave()) return;
         store.setActive(doc.id);
         loadActiveDocument();
+        if (narrowScreen.matches) sidebarEl.classList.add('collapsed');
       }
     });
 
     docListEl.appendChild(li);
   }
 }
+
+// On a narrow screen the sidebar covers the page: start closed, and close once a document is picked
+const narrowScreen = window.matchMedia('(max-width: 768px)');
+if (narrowScreen.matches) sidebarEl.classList.add('collapsed');
 
 document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
   sidebarEl.classList.toggle('collapsed');
@@ -361,6 +366,7 @@ document.getElementById('btn-new-doc').addEventListener('click', () => {
   tryStore(() => {
     store.create('Tài liệu mới', '<p><br></p>');
     loadActiveDocument();
+    if (narrowScreen.matches) sidebarEl.classList.add('collapsed');
     titleInput.select();
   });
 });

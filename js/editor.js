@@ -4,11 +4,34 @@
  * seamless cursor transitions, Markdown shortcuts, and Smart LaTeX Paste.
  */
 
-import { createMathNode, insertLatexIntoField } from './math-engine.js?v=12';
-import { sanitizeDocumentHtml } from './sanitize.js?v=12';
-import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=12';
+import { createMathNode, insertLatexIntoField } from './math-engine.js?v=13';
+import { sanitizeDocumentHtml } from './sanitize.js?v=13';
+import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=13';
 
 const ZWSP = '\u200B';
+
+// Interface parts that act on the formula being edited: focus moving there keeps it active
+const MATH_UI = '#math-pill, #math-code-panel, #matrix-picker-popover, #math-toolbar, #text-toolbar, .color-popover, #suggestion-box';
+
+// Characters, formulas and block starts of some nodes, each with the caret position right after it
+function tokenize(nodes) {
+  const tokens = [];
+  const walk = (node) => {
+    if (node.nodeType === 3) {
+      Array.from({ length: node.length }, (_, i) => tokens.push({ key: node.data[i], node, offset: i + 1 }));
+    } else if (node.nodeType === 1) {
+      if (node.classList.contains('math-node')) {
+        const index = Array.prototype.indexOf.call(node.parentNode.childNodes, node);
+        tokens.push({ key: `math:${node.dataset.mode}:${node.dataset.latex}`, node: node.parentNode, offset: index + 1, math: node });
+        return;
+      }
+      if (/^(P|DIV|H[1-6]|LI|UL|OL|TD)$/.test(node.tagName)) tokens.push({ key: `<${node.tagName}>`, node, offset: 0 });
+      node.childNodes.forEach(walk);
+    }
+  };
+  nodes.forEach(walk);
+  return tokens;
+}
 
 export class MathDocumentEditor {
   constructor(editorEl, options = {}) {
@@ -57,7 +80,7 @@ export class MathDocumentEditor {
     if (mf && this.el.contains(mf) && typeof mf.canUndo === 'function' && mf.canUndo()) {
       mf.executeCommand('undo');
       this.recordSnapshot(false);
-      this.options.onChange?.();
+      this._edited();
       return true;
     }
 
@@ -66,6 +89,7 @@ export class MathDocumentEditor {
     const current = this.serialize();
     if (this.undoStack.length > 0 && this.undoStack[this.undoStack.length - 1] !== current) {
       this.undoStack.push(current);
+      this.redoStack = [];
     }
 
     if (this.undoStack.length <= 1) return false;
@@ -81,7 +105,7 @@ export class MathDocumentEditor {
     if (mf && this.el.contains(mf) && typeof mf.canRedo === 'function' && mf.canRedo()) {
       mf.executeCommand('redo');
       this.recordSnapshot(false);
-      this.options.onChange?.();
+      this._edited();
       return true;
     }
 
@@ -92,22 +116,98 @@ export class MathDocumentEditor {
     return true;
   }
 
+  /**
+   * Go back to a snapshot, rebuilding only the top-level blocks that differ (recreating every
+   * <math-field> takes over half a second in a long document) and leaving the caret at the change.
+   */
   _restoreSnapshot(html) {
+    clearTimeout(this._historyTimer);
     this._isRestoringHistory = true;
     try {
-      this.load(html, { preserveHistory: true });
-      // Place caret at end of editor so user can keep typing/undoing smoothly
+      this._clearActiveMath();
+      const holder = document.createElement('div');
+      holder.append(sanitizeDocumentHtml(html || '<p><br></p>'));
+
+      const oldNodes = Array.from(this.el.childNodes);
+      const newNodes = Array.from(holder.childNodes);
+      const oldKeys = this._serializedClone().childNodes;
+      // Parsed HTML never has split text nodes; the live document does, around formulas
+      oldKeys.forEach((n) => n.normalize());
+      const same = (i, j) => oldKeys[i].isEqualNode(newNodes[j]);
+      let head = 0;
+      while (head < oldNodes.length && head < newNodes.length && same(head, head)) head++;
+      let tail = 0;
+      while (tail < Math.min(oldNodes.length, newNodes.length) - head
+        && same(oldNodes.length - 1 - tail, newNodes.length - 1 - tail)) tail++;
+
+      const removed = oldNodes.slice(head, oldNodes.length - tail);
+      const added = newNodes.slice(head, newNodes.length - tail);
+      const before = tokenize(Array.from(oldKeys).slice(head, oldNodes.length - tail));
+      const after = tokenize(added);
+
+      const next = oldNodes[oldNodes.length - tail] || null;
+      removed.forEach((n) => n.remove());
+      added.forEach((n) => this.el.insertBefore(n, next));
+
+      // The caret belongs right after the last thing that differs between both versions
+      let common = 0;
+      while (common < Math.min(before.length, after.length)
+        && before[before.length - 1 - common].key === after[after.length - 1 - common].key) common++;
+      const spot = after[after.length - 1 - common] || null;
+
+      const caret = document.createRange();
+      if (spot) caret.setStart(spot.node, spot.offset);
+      else if (added[0]?.nodeType === 1) caret.setStart(added[0], 0);
+      else caret.selectNodeContents(this.el.childNodes[Math.max(0, head - 1)] || this.el);
+      if (!spot && !added.length) caret.collapse(false);
+      else caret.collapse(true);
+      // Boundaries inside `.math-node` placeholders are about to be replaced: remember them by node
+      const mathSpot = spot?.math || null;
+
+      const wrappers = this._hydrate(added.flatMap((n) => (
+        n.nodeType !== 1 ? [] : n.classList.contains('math-node') ? [n] : Array.from(n.querySelectorAll('.math-node'))
+      )));
+
       this.el.focus();
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(this.el);
-      range.collapse(false);
-      sel.removeAllRanges();
-      sel.addRange(range);
-      this.options.onChange?.();
+      if (mathSpot) {
+        this.exitMathNode(wrappers.get(mathSpot), 'forward');
+      } else {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(caret);
+      }
+      const at = window.getSelection().anchorNode;
+      (at?.nodeType === 1 ? at : at?.parentElement)?.scrollIntoView?.({ block: 'nearest' });
+
+      // What was rebuilt may serialize slightly differently; without this it would count as an edit
+      this.undoStack[this.undoStack.length - 1] = this.serialize();
+      this._edited();
     } finally {
       this._isRestoringHistory = false;
     }
+  }
+
+  /** Tell the app something changed (every edit ends here) */
+  _edited() {
+    this.updateEmptyState();
+    this.options.onChange?.();
+  }
+
+  /** The placeholder shows while the document is a single blank paragraph */
+  updateEmptyState() {
+    const only = this.el.firstElementChild;
+    const blank = this.el.childElementCount <= 1
+      && (!only || /^(P|DIV)$/.test(only.tagName))
+      && !this.el.querySelector('.math-node, img, hr, table')
+      && !this.el.textContent.replace(/\u200B/g, '').trim();
+    this.el.classList.toggle('is-empty', blank);
+  }
+
+  _clearActiveMath() {
+    if (!this.activeMathField) return;
+    this.activeMathField = null;
+    this.activeMathWrapper = null;
+    this.options.onMathBlur?.();
   }
 
   _mathCallbacks() {
@@ -129,19 +229,14 @@ export class MathDocumentEditor {
         setTimeout(() => {
           const activeEl = document.activeElement;
           const stillInSame = activeEl === mf || wrapper.contains(activeEl);
-          const inUi = activeEl?.closest?.('#math-pill, #math-code-panel, #matrix-picker-popover, #math-toolbar, #text-toolbar, .color-popover, #suggestion-box');
-          if (!stillInSame && !inUi) {
-            if (this.activeMathField === mf) {
-              this.activeMathField = null;
-              this.activeMathWrapper = null;
-            }
-            this.options.onMathBlur?.();
+          if (!stillInSame && !activeEl?.closest?.(MATH_UI) && this.activeMathField === mf) {
+            this._clearActiveMath();
           }
         }, 120);
       },
       onChange: () => {
         this.recordSnapshot(false);
-        this.options.onChange?.();
+        this._edited();
       },
       onUndo: () => this.undo(),
       onRedo: () => this.redo(),
@@ -164,9 +259,16 @@ export class MathDocumentEditor {
       }
     });
 
+    // Focus going anywhere but the formula or its tools ends the editing of that formula
+    // (its own blur event is long past when focus leaves from the code panel, for instance)
+    document.addEventListener('focusin', (ev) => {
+      if (!this.activeMathField || this.activeMathWrapper.contains(ev.target)) return;
+      if (!ev.target.closest?.(MATH_UI)) this._clearActiveMath();
+    });
+
     this.el.addEventListener('input', () => {
       this.recordSnapshot(false);
-      this.options.onChange?.();
+      this._edited();
     });
 
     this.el.addEventListener('keydown', (ev) => {
@@ -191,7 +293,7 @@ export class MathDocumentEditor {
       // Trigger inline math with `$`
       if (ev.key === '$' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
-        this.insertMathAtCaret('', 'inline');
+        if (!this._tryLiteralDollar()) this.insertMathAtCaret('', 'inline');
         return;
       }
 
@@ -259,7 +361,7 @@ export class MathDocumentEditor {
       this.recordSnapshot(true);
       document.execCommand('delete');
       this.recordSnapshot(true);
-      this.options.onChange?.();
+      this._edited();
     });
 
     // Native drag & drop clones <math-field>s without their value, so it would erase formulas
@@ -269,6 +371,20 @@ export class MathDocumentEditor {
         ev.preventDefault();
       }
     });
+  }
+
+  /** `\$` in prose is a plain dollar sign, as in LaTeX and Markdown */
+  _tryLiteralDollar() {
+    const sel = window.getSelection();
+    if (!sel?.isCollapsed || sel.anchorNode?.nodeType !== Node.TEXT_NODE) return false;
+    if (sel.anchorNode.data[sel.anchorOffset - 1] !== '\\') return false;
+    const range = document.createRange();
+    range.setStart(sel.anchorNode, sel.anchorOffset - 1);
+    range.setEnd(sel.anchorNode, sel.anchorOffset);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.execCommand('insertText', false, '$');
+    return true;
   }
 
   _tryMarkdownShortcut() {
@@ -307,7 +423,7 @@ export class MathDocumentEditor {
     document.execCommand('delete');
 
     document.execCommand(action.cmd, false, action.val);
-    this.options.onChange?.();
+    this._edited();
     return true;
   }
 
@@ -393,24 +509,7 @@ export class MathDocumentEditor {
     const { wrapper, mf } = createMathNode(latex, mode, this._mathCallbacks());
 
     if (mode === 'block') {
-      // Insert block math cleanly and ensure a paragraph after it
-      const afterPara = document.createElement('p');
-      afterPara.innerHTML = '<br>';
-
-      const currentBlock = range.startContainer.nodeType === 1
-        ? range.startContainer.closest('p, div, h1, h2, h3')
-        : range.startContainer.parentElement?.closest('p, div, h1, h2, h3');
-
-      if (currentBlock && currentBlock !== this.el && currentBlock.parentElement === this.el) {
-        currentBlock.insertAdjacentElement('afterend', wrapper);
-        wrapper.insertAdjacentElement('afterend', afterPara);
-        if (!currentBlock.textContent.replace(/\u200B/g, '').trim() && !currentBlock.querySelector('.math-node')) {
-          currentBlock.remove();
-        }
-      } else {
-        range.insertNode(wrapper);
-        wrapper.insertAdjacentElement('afterend', afterPara);
-      }
+      wrapper._splitFrom = this._placeBlock(range, wrapper);
     } else {
       const beforeAnchor = document.createTextNode(ZWSP);
       const afterAnchor = document.createTextNode(ZWSP);
@@ -422,7 +521,7 @@ export class MathDocumentEditor {
     }
 
     this.recordSnapshot(true);
-    this.options.onChange?.();
+    this._edited();
     requestAnimationFrame(() => {
       mf.focus();
       if (latex) {
@@ -438,13 +537,13 @@ export class MathDocumentEditor {
   insertLatex(latex, preferredMode = 'inline') {
     if (this.activeMathField && this.el.contains(this.activeMathField)) {
       insertLatexIntoField(this.activeMathField, latex);
-      this.options.onChange?.();
+      this._edited();
       return this.activeMathField;
     }
     const { mf } = this.insertMathAtCaret('', preferredMode);
     requestAnimationFrame(() => {
       insertLatexIntoField(mf, latex);
-      this.options.onChange?.();
+      this._edited();
     });
     return mf;
   }
@@ -509,7 +608,7 @@ export class MathDocumentEditor {
     sel.removeAllRanges();
     sel.addRange(range);
     this.recordSnapshot(true);
-    this.options.onChange?.();
+    this._edited();
   }
 
   toggleMathMode(wrapper, forceMode = null) {
@@ -520,47 +619,94 @@ export class MathDocumentEditor {
     const nextMode = forceMode || (currentMode === 'inline' ? 'block' : 'inline');
     if (nextMode === currentMode) return;
 
+    this.recordSnapshot(true);
     const { wrapper: newWrapper, mf: newMf } = createMathNode(latex, nextMode, this._mathCallbacks());
 
     if (nextMode === 'block') {
-      const parentBlock = wrapper.parentElement?.closest('p, div, h1, h2, h3');
-      if (parentBlock && parentBlock !== this.el && parentBlock.parentElement === this.el) {
-        parentBlock.insertAdjacentElement('afterend', newWrapper);
-        wrapper.remove();
-        if (!parentBlock.textContent.replace(/\u200B/g, '').trim() && !parentBlock.querySelector('.math-node')) {
-          parentBlock.remove();
-        }
-      } else {
-        wrapper.replaceWith(newWrapper);
-      }
-      if (!newWrapper.nextElementSibling) {
-        const p = document.createElement('p');
-        p.innerHTML = '<br>';
-        newWrapper.insertAdjacentElement('afterend', p);
-      }
+      const range = document.createRange();
+      range.setStartBefore(wrapper);
+      wrapper.remove();
+      newWrapper._splitFrom = this._placeBlock(range, newWrapper);
     } else {
-      const p = document.createElement('p');
-      p.appendChild(document.createTextNode(ZWSP));
-      p.appendChild(newWrapper);
-      p.appendChild(document.createTextNode(ZWSP));
-      wrapper.replaceWith(p);
+      const anchors = [document.createTextNode(ZWSP), newWrapper, document.createTextNode(ZWSP)];
+      const { head, tail } = wrapper._splitFrom || {};
+      const headIntact = head && head === wrapper.previousElementSibling;
+      const tailIntact = tail && tail === wrapper.nextElementSibling;
+      if (headIntact || tailIntact) {
+        // Same sentence it was taken out of: join the halves again
+        const home = headIntact ? head : tail;
+        if (headIntact) {
+          home.append(...anchors);
+          if (tailIntact) {
+            home.append(...tail.childNodes);
+            tail.remove();
+          }
+        } else {
+          home.prepend(...anchors);
+        }
+        wrapper.remove();
+      } else if (wrapper.parentElement === this.el) {
+        const p = document.createElement('p');
+        p.append(...anchors);
+        wrapper.replaceWith(p);
+      } else {
+        wrapper.replaceWith(...anchors);
+      }
     }
 
-    this.options.onChange?.();
+    this.recordSnapshot(true);
+    this._edited();
     requestAnimationFrame(() => {
       newMf.focus();
       newMf.executeCommand('moveToMathfieldEnd');
     });
   }
 
-  /** Replace `.math-node[data-latex]` placeholders with live <math-field>s */
+  /**
+   * Put a block formula at a collapsed range, splitting the paragraph there so the text keeps
+   * its order. Returns the halves that still hold content.
+   */
+  _placeBlock(range, node) {
+    const isBlank = (el) => !el.textContent.replace(/\u200B/g, '').trim() && !el.querySelector('.math-node, img');
+    let top = range.startContainer;
+    while (top !== this.el && top.parentNode !== this.el) top = top.parentNode;
+
+    const halves = {};
+    if (top !== this.el && /^(P|DIV|H[1-3])$/.test(top.tagName || '')) {
+      const rest = document.createRange();
+      rest.setStart(range.startContainer, range.startOffset);
+      rest.setEnd(top, top.childNodes.length);
+      const tail = top.cloneNode(false);
+      tail.append(rest.extractContents());
+      top.after(node);
+      if (isBlank(top)) top.remove();
+      else halves.head = top;
+      if (!isBlank(tail)) {
+        node.after(tail);
+        halves.tail = tail;
+      }
+    } else {
+      range.insertNode(node);
+    }
+    if (node.parentElement === this.el && !node.nextElementSibling) {
+      const p = document.createElement('p');
+      p.innerHTML = '<br>';
+      node.after(p);
+    }
+    return halves;
+  }
+
+  /** Replace `.math-node[data-latex]` placeholders with live <math-field>s; returns placeholder -> live node */
   _hydrate(placeholders) {
+    const live = new Map();
     for (const node of Array.from(placeholders)) {
       const latex = node.dataset.latex || node.textContent.trim();
       const mode = node.dataset.mode || (node.classList.contains('math-node-block') ? 'block' : 'inline');
       const { wrapper } = createMathNode(latex, mode, this._mathCallbacks());
       node.replaceWith(wrapper);
+      live.set(node, wrapper);
     }
+    return live;
   }
 
   /** Insert pasted blocks at the caret, splitting the current paragraph when there are several */
@@ -637,7 +783,7 @@ export class MathDocumentEditor {
     sel.removeAllRanges();
     sel.addRange(after);
     this.recordSnapshot(true);
-    this.options.onChange?.();
+    this._edited();
   }
 
   /** Give focus back to the prose, at the place the caret was last seen */
@@ -655,6 +801,10 @@ export class MathDocumentEditor {
    * Serialize editor DOM to portable HTML (stores data-latex on each math node)
    */
   serialize() {
+    return this._serializedClone().innerHTML;
+  }
+
+  _serializedClone() {
     const clone = this.el.cloneNode(true);
     const liveNodes = this.el.querySelectorAll('.math-node');
     const cloneNodes = clone.querySelectorAll('.math-node');
@@ -668,7 +818,7 @@ export class MathDocumentEditor {
       cNode.innerHTML = '';
     });
 
-    return clone.innerHTML;
+    return clone;
   }
 
   /**
@@ -689,5 +839,6 @@ export class MathDocumentEditor {
       this.undoStack = [this.serialize()];
       this.redoStack = [];
     }
+    this.updateEmptyState();
   }
 }

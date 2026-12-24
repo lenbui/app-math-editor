@@ -5,7 +5,7 @@
  * - Formula Vector SVG & High-DPI PNG (via lazy-loaded MathJax tex-svg)
  */
 
-import { toPortableLatex } from './latex-normalize.js?v=12';
+import { toPortableLatex } from './latex-normalize.js?v=13';
 
 const ZWSP_RE = /\u200B/g;
 
@@ -53,6 +53,32 @@ function serializeInlineMd(node) {
   return inner;
 }
 
+const isList = (node) => node.tagName === 'UL' || node.tagName === 'OL';
+
+/** Items of a list as {inline: nodes, lists: nested lists}; browsers also nest <ul> directly in <ul> */
+function listItems(listEl) {
+  const items = [];
+  for (const child of listEl.children) {
+    if (child.tagName === 'LI') {
+      const nodes = Array.from(child.childNodes);
+      items.push({ inline: nodes.filter((n) => !isList(n)), lists: nodes.filter(isList) });
+    } else if (isList(child)) {
+      if (!items.length) items.push({ inline: [], lists: [] });
+      items[items.length - 1].lists.push(child);
+    }
+  }
+  return items;
+}
+
+function listToMd(listEl) {
+  return listItems(listEl).map(({ inline, lists }, i) => {
+    const marker = listEl.tagName === 'OL' ? `${i + 1}. ` : '- ';
+    const text = inline.map(serializeInlineMd).join('').trim();
+    // Continuation lines and nested lists line up with the item's text
+    return marker + [text, ...lists.map(listToMd)].join('\n').replace(/\n(?=.)/g, `\n${' '.repeat(marker.length)}`);
+  }).join('\n');
+}
+
 export function domToMarkdown(editorEl, title = '') {
   const lines = [];
 
@@ -74,14 +100,9 @@ export function domToMarkdown(editorEl, title = '') {
     if (tag === 'H1') lines.push(`# ${serializeInlineMd(child).trim()}`);
     else if (tag === 'H2') lines.push(`## ${serializeInlineMd(child).trim()}`);
     else if (tag === 'H3') lines.push(`### ${serializeInlineMd(child).trim()}`);
-    else if (tag === 'UL') {
-      const items = Array.from(child.querySelectorAll(':scope > li'))
-        .map((li) => `- ${serializeInlineMd(li).trim()}`);
-      if (items.length) lines.push(items.join('\n'));
-    } else if (tag === 'OL') {
-      const items = Array.from(child.querySelectorAll(':scope > li'))
-        .map((li, i) => `${i + 1}. ${serializeInlineMd(li).trim()}`);
-      if (items.length) lines.push(items.join('\n'));
+    else if (tag === 'UL' || tag === 'OL') {
+      const list = listToMd(child);
+      if (list) lines.push(list);
     } else {
       const content = serializeInlineMd(child).trim();
       if (content) lines.push(content);
@@ -153,6 +174,20 @@ function serializeInlineTex(node) {
   return inner;
 }
 
+function listToTex(listEl) {
+  const env = listEl.tagName === 'OL' ? 'enumerate' : 'itemize';
+  const items = listItems(listEl).map(({ inline, lists }) => {
+    const text = trimTex(inline.map(serializeInlineTex).join(''));
+    return `  \\item ${[text, ...lists.map(listToTex)].join('\n').replace(/\n(?=.)/g, '\n  ')}`;
+  });
+  return items.length ? `\\begin{${env}}\n${items.join('\n')}\n\\end{${env}}` : '';
+}
+
+// A forced line break at the end of a block is an error in LaTeX ("There's no line here to end")
+function trimTex(tex) {
+  return tex.replace(/(\s*\\\\\s*)+$/, '').trim();
+}
+
 export function domToLatex(editorEl, title = 'Tài liệu toán học') {
   const body = [];
 
@@ -174,17 +209,13 @@ export function domToLatex(editorEl, title = 'Tài liệu toán học') {
     if (tag === 'H1') body.push(`\\section*{${serializeInlineTex(child).trim()}}`);
     else if (tag === 'H2') body.push(`\\subsection*{${serializeInlineTex(child).trim()}}`);
     else if (tag === 'H3') body.push(`\\subsubsection*{${serializeInlineTex(child).trim()}}`);
-    else if (tag === 'UL') {
-      const items = Array.from(child.querySelectorAll(':scope > li'))
-        .map((li) => `  \\item ${serializeInlineTex(li).trim()}`);
-      if (items.length) body.push(`\\begin{itemize}\n${items.join('\n')}\n\\end{itemize}`);
-    } else if (tag === 'OL') {
-      const items = Array.from(child.querySelectorAll(':scope > li'))
-        .map((li) => `  \\item ${serializeInlineTex(li).trim()}`);
-      if (items.length) body.push(`\\begin{enumerate}\n${items.join('\n')}\n\\end{enumerate}`);
+    else if (tag === 'UL' || tag === 'OL') {
+      const list = listToTex(child);
+      if (list) body.push(list);
     } else {
-      const content = serializeInlineTex(child).trim();
-      if (content) body.push(content);
+      const content = trimTex(serializeInlineTex(child));
+      const env = { center: 'center', right: 'flushright' }[child.style.textAlign];
+      if (content) body.push(env ? `\\begin{${env}}\n${content}\n\\end{${env}}` : content);
     }
   }
 
@@ -200,6 +231,7 @@ export function domToLatex(editorEl, title = 'Tài liệu toán học') {
     '\\date{}',
     '',
     '\\begin{document}',
+    ...(title ? ['\\maketitle'] : []),
     '',
     body.join('\n\n'),
     '',
