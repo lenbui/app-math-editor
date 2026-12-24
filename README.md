@@ -1,4 +1,4 @@
-# MathPad — Trình Soạn Thảo Toán Học Nhanh (Phong Cách Mathcha)
+# MathPad — Trình Soạn Thảo Toán Học Nhanh 
 
 **MathPad** là ứng dụng web soạn thảo văn bản kết hợp công thức toán học theo cơ chế **WYSIWYG** (*thấy gì nhận nấy*), được xây dựng hoàn toàn bằng **HTML, CSS và JavaScript thuần** (ES Modules, **không cần bước build**), lấy cảm hứng từ tốc độ và sự tiện dụng của [Mathcha](https://www.mathcha.io/editor).
 
