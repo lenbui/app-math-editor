@@ -78,6 +78,40 @@ export function buildGridLatex(env, rows, cols) {
   return `\\begin{${env}} ${body} \\end{${env}}`;
 }
 
+// MathLive 0.111.4's ArrayAtom.addColumnAfter() calls makeEmptyCell(this) without the
+// withPlaceholder flag (unlike addRowAfter), leaving new column cells blank with no □ box.
+// Fill each empty cell in the inserted column with \placeholder{} so all cells show □.
+function fillInsertedColumnPlaceholders(mf, model, beforeCols) {
+  const array = model?.parentEnvironment;
+  if (!array || array.isMultiline || array.colCount === beforeCols) return false;
+
+  const branch = model.at(model.position)?.parentBranch;
+  if (!Array.isArray(branch) || branch.length !== 2) return false;
+  const [targetRow, newCol] = branch;
+
+  for (let r = 0; r < array.rowCount; r++) {
+    const cell = array.getCell(r, newCol);
+    if (cell && cell.length === 1 && cell[0]?.type === 'first') {
+      model.position = model.offsetOf(cell[0]);
+      mf.insert('\\placeholder{}', {
+        format: 'latex',
+        insertionMode: 'replaceSelection',
+        selectionMode: 'after',
+        silenceNotifications: true,
+      });
+    }
+  }
+
+  const targetCell = array.getCell(targetRow, newCol);
+  if (targetCell?.length) {
+    model.setPositionHandlingPlaceholder(
+      model.offsetOf(targetCell[targetCell.length - 1])
+    );
+    mf.selection = model.selection;
+  }
+  return true;
+}
+
 /**
  * Execute MathLive matrix/table row & column editing commands
  */
@@ -92,7 +126,27 @@ export function executeGridAction(mf, action) {
   const cmd = map[action];
   if (!cmd) return false;
   mf.focus();
-  return mf.executeCommand(cmd);
+
+  if (action !== 'add-col') return mf.executeCommand(cmd);
+
+  const mathfield = mf._mathfield;
+  const model = mathfield?.model;
+  const beforeCols = model?.parentEnvironment?.colCount;
+
+  mathfield?.stopCoalescingUndo?.();
+  mathfield?.stopRecording?.();
+  let ok = false;
+  let filled = false;
+  try {
+    ok = mf.executeCommand(cmd);
+    if (ok && model) {
+      filled = fillInsertedColumnPlaceholders(mf, model, beforeCols);
+    }
+  } finally {
+    mathfield?.startRecording?.();
+  }
+  if (ok && filled) mathfield?.snapshot?.();
+  return ok;
 }
 
 let configured = false;
