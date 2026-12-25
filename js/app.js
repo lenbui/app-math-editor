@@ -478,6 +478,21 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   });
 });
 
+// Quick color hotkeys (Alt+C for text color, Alt+H for highlight) in capture phase
+// so they work inside <math-field> Shadow DOM as well as prose
+window.addEventListener('keydown', (ev) => {
+  if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  const kind = ev.code === 'KeyC' ? 'fg' : ev.code === 'KeyH' ? 'bg' : null;
+  if (!kind) return;
+  if (ev.target.closest?.('input, textarea, select')) return;
+  if (!editorEl.contains(ev.target)) return;
+
+  ev.preventDefault();
+  ev.stopPropagation();
+  ev.stopImmediatePropagation();
+  toolbarApi?.applyCurrentColor(kind);
+}, { capture: true });
+
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape') {
     exportModal.classList.add('hidden');

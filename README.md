@@ -64,6 +64,7 @@ Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html`
 | Copy mã LaTeX của công thức đang chọn | `Ctrl + Shift + C` |
 | Thoát khỏi công thức ra văn bản | `←` / `→` / `Esc` / `Shift + Enter` |
 | Đậm / Nghiêng (cả văn bản & công thức) | `Ctrl + B` / `Ctrl + I` |
+| Tô màu chữ / Màu nền đang chọn (văn bản & công thức) | `Alt + C` / `Alt + H` |
 | Gạch chân (văn bản) | `Ctrl + U` |
 | Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Y` (hoặc `Ctrl + Shift + Z`) |
 | Phóng to / Thu nhỏ / Về 100% | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` |

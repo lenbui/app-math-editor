@@ -263,12 +263,12 @@ export function initToolbars({ editor, suggestionBox, onPillAction, notify }) {
 
   function setCurrentColor(kind, color) {
     currentColor[kind] = color;
-    const [indicator, input, btn, label] = kind === 'fg'
-      ? [indicatorText, customTextInput, btnText, 'Tô màu chữ']
-      : [indicatorBg, customBgInput, btnBg, 'Tô màu nền'];
+    const [indicator, input, btn, label, hotkey] = kind === 'fg'
+      ? [indicatorText, customTextInput, btnText, 'Tô màu chữ', 'Alt+C']
+      : [indicatorBg, customBgInput, btnBg, 'Tô màu nền', 'Alt+H'];
     indicator.style.background = color;
     input.value = cssColorToHex(color);
-    btn.title = `${label}: ${color} (văn bản & công thức)`;
+    btn.title = `${label}: ${color} (${hotkey} — văn bản & công thức)`;
   }
 
   function buildSwatches(kind, colors) {
@@ -308,13 +308,18 @@ export function initToolbars({ editor, suggestionBox, onPillAction, notify }) {
     });
   });
 
+  function applyCurrentColor(kind) {
+    captureContext();
+    popoverText.classList.add('hidden');
+    popoverBg.classList.add('hidden');
+    applyColor(kind, currentColor[kind]);
+    editor.recordSnapshot(true);
+    if (editor.activeMathWrapper) positionPill(editor.activeMathWrapper);
+  }
+
   function bindColorButton(kind, btn, listBtn, popoverEl, otherPopoverEl) {
     [btn, listBtn].forEach((el) => el.addEventListener('mousedown', (ev) => ev.preventDefault()));
-    btn.addEventListener('click', () => {
-      captureContext();
-      popoverEl.classList.add('hidden');
-      applyColor(kind, currentColor[kind]);
-    });
+    btn.addEventListener('click', () => applyCurrentColor(kind));
     listBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       captureContext();
@@ -717,5 +722,6 @@ export function initToolbars({ editor, suggestionBox, onPillAction, notify }) {
     toggleCodePanel,
     syncCodePanelFromMath,
     closeCodePanel,
+    applyCurrentColor,
   };
 }
