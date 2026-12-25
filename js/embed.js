@@ -3,11 +3,12 @@
  * It never reads or writes MathPad's own documents.
  */
 
-import { createMathNode, insertLatexIntoField, renderStaticMath } from './math-engine.js?v=15';
-import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from './latex-normalize.js?v=15';
-import { PALETTE_GROUPS } from './toolbar.js?v=15';
-import { SuggestionBox } from './suggestion.js?v=15';
-import { PROTOCOL, isAllowedOrigin, parseOpenMessage } from './embed-protocol.js?v=15';
+import { blockBrowserUi } from './browser-guard.js?v=16';
+import { createMathNode, insertLatexIntoField, renderStaticMath } from './math-engine.js?v=16';
+import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from './latex-normalize.js?v=16';
+import { PALETTE_GROUPS } from './toolbar.js?v=16';
+import { SuggestionBox } from './suggestion.js?v=16';
+import { PROTOCOL, isAllowedOrigin, parseOpenMessage } from './embed-protocol.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('embed-stage');
@@ -132,6 +133,8 @@ window.addEventListener('keydown', (ev) => {
     cancel();
   }
 }, { capture: true });
+
+blockBrowserUi();
 
 window.addEventListener('message', (ev) => {
   if (ev.source !== host || !isAllowedOrigin(ev.origin, window.location.origin)) return;

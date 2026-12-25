@@ -4,9 +4,9 @@
  * seamless cursor transitions, Markdown shortcuts, and Smart LaTeX Paste.
  */
 
-import { createMathNode, insertLatexIntoField, clearMathColor } from './math-engine.js?v=15';
-import { sanitizeDocumentHtml } from './sanitize.js?v=15';
-import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=15';
+import { createMathNode, insertLatexIntoField, clearMathColor } from './math-engine.js?v=16';
+import { sanitizeDocumentHtml } from './sanitize.js?v=16';
+import { blocksFromClipboard, rangeToClipboard } from './rich-clipboard.js?v=16';
 
 const ZWSP = '\u200B';
 

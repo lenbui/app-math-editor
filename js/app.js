@@ -2,11 +2,12 @@
  * MathPad — Main Application Entry Point
  */
 
-import { initMathEngine, executeGridAction } from './math-engine.js?v=15';
-import { MathDocumentEditor } from './editor.js?v=15';
-import { SuggestionBox } from './suggestion.js?v=15';
-import { initToolbars } from './toolbar.js?v=15';
-import { DocumentStore } from './storage.js?v=15';
+import { blockBrowserUi } from './browser-guard.js?v=16';
+import { initMathEngine, executeGridAction } from './math-engine.js?v=16';
+import { MathDocumentEditor } from './editor.js?v=16';
+import { SuggestionBox } from './suggestion.js?v=16';
+import { initToolbars } from './toolbar.js?v=16';
+import { DocumentStore } from './storage.js?v=16';
 import {
   domToLatex,
   domToMarkdown,
@@ -14,8 +15,8 @@ import {
   sanitizeFilename,
   renderLatexToSvgString,
   renderLatexToPngBlob,
-} from './exporter.js?v=15';
-import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=15';
+} from './exporter.js?v=16';
+import { hasEmptySlot, toPortableLatex } from './latex-normalize.js?v=16';
 
 const THEME_KEY = 'mathpad_theme_v1';
 const ZOOM_KEY = 'mathpad_zoom_v1';
@@ -499,6 +500,10 @@ document.addEventListener('keydown', (ev) => {
     shortcutsModal.classList.add('hidden');
     exportDropdown.classList.remove('open');
   }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === 's') {
+    ev.preventDefault();
+    if (flushSave()) showToast('Đã lưu.');
+  }
   if (ev.key === 'F1') {
     ev.preventDefault();
     shortcutsModal.classList.toggle('hidden');
@@ -523,6 +528,8 @@ document.addEventListener('keydown', (ev) => {
     }
   }
 });
+
+blockBrowserUi();
 
 function clearFormulaColors() {
   const cleared = editor.clearMathColors();

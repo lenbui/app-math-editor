@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { MATH_COMMANDS, searchCommands } from '../js/commands.js';
 import { hasEmptySlot, toDelimitedLatex, toPortableLatex } from '../js/latex-normalize.js';
 import { DocumentStore } from '../js/storage.js';
+import { isBrowserShortcut } from '../js/browser-guard.js';
 import { isAllowedOrigin, parseOpenMessage } from '../js/embed-protocol.js';
 import { NAMED_COLORS, TEXT_COLORS, BG_COLORS, colorNameOrHex } from '../js/colors.js';
 
@@ -194,4 +195,23 @@ test('colors are written by name only when they are exactly a shared name', () =
   for (const { names } of [TEXT_COLORS, BG_COLORS]) {
     assert.ok(names.every((name) => NAMED_COLORS[name]));
   }
+});
+
+/* ---------- Browser shortcuts ---------- */
+
+test('browser shortcuts are blocked, typing and useful keys are not', () => {
+  const press = (combo, options) => {
+    const parts = combo.split('+');
+    return isBrowserShortcut({
+      key: parts.pop(), ctrlKey: parts.includes('Ctrl'), shiftKey: parts.includes('Shift'), altKey: parts.includes('Alt'),
+    }, options);
+  };
+  for (const combo of ['Ctrl+f', 'Ctrl+S', 'Ctrl+Shift+O', 'Ctrl+Shift+Delete', 'F3', 'F7', 'Alt+ArrowLeft', 'Alt+d', 'Ctrl+u']) {
+    assert.ok(press(combo), combo);
+  }
+  for (const combo of ['f', 'F', 'F5', 'F12', 'Ctrl+r', 'Ctrl+p', 'Ctrl+c', 'Ctrl+v', 'Ctrl+z', 'Ctrl+a', 'Ctrl+Shift+i', 'Ctrl+Alt+e', 'ArrowLeft', 'Alt+c']) {
+    assert.ok(!press(combo), combo);
+  }
+  assert.ok(!press('Ctrl+u', { inText: true }));
+  assert.ok(!press('Alt+ArrowLeft', { mac: true }));
 });

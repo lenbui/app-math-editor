@@ -68,9 +68,12 @@ Mở thư mục dự án bằng VS Code, nhấn chuột phải vào `index.html`
 | Gạch chân (văn bản) | `Ctrl + U` |
 | Hoàn tác / Làm lại | `Ctrl + Z` / `Ctrl + Y` (hoặc `Ctrl + Shift + Z`) |
 | Phóng to / Thu nhỏ / Về 100% | `Ctrl + +` / `Ctrl + -` / `Ctrl + 0` |
+| Lưu ngay (bình thường tự lưu) | `Ctrl + S` |
 | In / Xuất PDF khổ A4 | `Ctrl + P` |
 | Mở bảng tra cứu phím tắt | `F1` hoặc nút `?` |
 | Markdown nhanh đầu dòng (văn bản) | `# `, `## `, `### `, `- `, `* `, `1. ` |
+
+Menu chuột phải và phím tắt riêng của trình duyệt (`Ctrl + F`, `Ctrl + D`, `Alt + ←`…) bị chặn để không ngắt việc soạn thảo. Danh sách nằm trong `js/browser-guard.js`. Vẫn dùng được: tải lại (`F5`, `Ctrl + R`), `F11`, `F12`, `Ctrl + P`.
 
 ---
 
@@ -96,6 +99,7 @@ app-math-editor/
     ├── sanitize.js     # Lọc HTML của tài liệu trước khi nạp (file .json có thể đến từ người khác)
     ├── embed.js, embed-protocol.js # Trang nhúng và giao thức postMessage
     ├── mathpad-client.js  # Thư viện gọi trang nhúng, chép sang ứng dụng khác
+    ├── browser-guard.js # Chặn menu và phím tắt của trình duyệt
     ├── colors.js       # Bảng màu, tên màu dùng chung cho soạn thảo và xuất file
     ├── format-painter.js # Sao chép định dạng
     ├── toolbar.js      # Thanh định dạng, đồng bộ trạng thái nút, bảng màu, lưới m×n, panel `<>`

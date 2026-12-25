@@ -5,7 +5,7 @@
  * Everything read back is rebuilt from an allow-list, never inserted as raw HTML.
  */
 
-import { toDelimitedLatex } from './latex-normalize.js?v=15';
+import { toDelimitedLatex } from './latex-normalize.js?v=16';
 
 const ZWSP_RE = /\u200B/g;
 

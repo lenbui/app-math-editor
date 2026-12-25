@@ -5,8 +5,8 @@
  * - Formula Vector SVG & High-DPI PNG (via lazy-loaded MathJax tex-svg)
  */
 
-import { NAMED_COLORS, cssColorToHex, colorNameOrHex } from './colors.js?v=15';
-import { toPortableLatex } from './latex-normalize.js?v=15';
+import { NAMED_COLORS, cssColorToHex, colorNameOrHex } from './colors.js?v=16';
+import { toPortableLatex } from './latex-normalize.js?v=16';
 
 const ZWSP_RE = /\u200B/g;
 

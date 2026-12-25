@@ -8,10 +8,10 @@ import {
   renderStaticMath,
   getMathSelectionFormatState,
   buildGridLatex, hasMathColor,
-} from './math-engine.js?v=15';
+} from './math-engine.js?v=16';
 
-import { TEXT_COLORS, BG_COLORS, cssColorToHex } from './colors.js?v=15';
-import { initFormatPainter } from './format-painter.js?v=15';
+import { TEXT_COLORS, BG_COLORS, cssColorToHex } from './colors.js?v=16';
+import { initFormatPainter } from './format-painter.js?v=16';
 
 const CONTEXT_BAR_KEY = 'mathpad_context_bar_v1';
 

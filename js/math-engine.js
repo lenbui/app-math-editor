@@ -2,9 +2,9 @@
  * MathLive engine configuration and <math-field> factory
  */
 
-import { namedColorMap } from './colors.js?v=15';
+import { namedColorMap } from './colors.js?v=16';
 import { convertLatexToMarkup } from 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/+esm';
-import { toDelimitedLatex } from './latex-normalize.js?v=15';
+import { toDelimitedLatex } from './latex-normalize.js?v=16';
 
 /**
  * Render a LaTeX expression into static MathLive HTML markup for buttons & icons

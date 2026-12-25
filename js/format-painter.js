@@ -3,8 +3,8 @@
  * text or a formula to apply them there. Double-click the button to keep painting until Esc.
  */
 
-import { readMathFormat, applyMathFormat } from './math-engine.js?v=15';
-import { colorNameOrHex } from './colors.js?v=15';
+import { readMathFormat, applyMathFormat } from './math-engine.js?v=16';
+import { colorNameOrHex } from './colors.js?v=16';
 
 const WORD = /[\p{L}\p{M}\p{N}_]/u;
 
